@@ -271,7 +271,7 @@ class Prefs(context: Context) {
      * for two.
      */
     val fpsSteps: List<Int>
-        get() = FrameRates.steps(displayModes)
+        get() = FrameRates.steps(displayModes, FrameRates.adreno6xxGen1Chip)
 
     /**
      * The rates of the screen's modes, slowest first (MW2_DISPLAY_MODES): what
