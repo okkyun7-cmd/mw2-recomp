@@ -1394,6 +1394,24 @@ end record must eventually be written**, or the title hangs.
   the sun's count (`sub_82108830`) and its main thread waited for the back
   end, a still picture for the rest of the run (The Bog on an AYN Thor).
 
+### The effects' budget (World at War, Black Ops)
+
+One of these titles' queries is not about what is hidden. The back end puts a
+bracket around the effects' draw list and, a frame later, turns the count into
+a share of the effects' elements to leave out (`r_effectLimit`, on unless the
+screen is split: none up to `r_effectLimitMin` million, 3, all from
+`r_effectLimitMax`, 6), but only when
+`D3DDevice_GetCounter(D3DCOUNTER_FRAMESPERSECOND)` reads under 59. The title
+waits for that count (`T_D3D_QueryWait`), so it is never a late or an empty
+answer; what made smoke and light shafts blink was the counter, which is one
+over the time between two swaps and jittered around 59 here where the console
+reads 60 or 30. `runtime/effect_limit.cpp` gives the title the counter in
+whole blanks (`runtime/blank_locked_rate.h`); `MW2_TRACE_EFFECT_LIMIT=1` logs
+each second's frames, how many read under 59 as measured and as given, in how
+many a share was asked for and elements were left out, and the most counted.
+Only these four executables call the counter; in the other titles the
+function has no caller outside D3D.
+
 ## Pipelines
 
 `PipelineKey` holds the two shader hashes, the attachment formats, the

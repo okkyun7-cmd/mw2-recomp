@@ -604,6 +604,16 @@ add_executable(unlock-raised-test
 target_include_directories(unlock-raised-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME unlock-raised COMMAND unlock-raised-test)
 
+# ---- D3D's frames-a-second counter in whole blanks ---------------------------
+# The rule World at War's effects' budget is answered by (runtime/
+# blank_locked_rate.h): the title's own measure of a steady 60 reads 60 in
+# every frame, a frame more than a quarter of a blank late reads 30, then 20,
+# and 60 and above stays as measured.
+add_executable(blank-locked-rate-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/blank_locked_rate_test.cpp")
+target_include_directories(blank-locked-rate-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME blank-locked-rate COMMAND blank-locked-rate-test)
+
 # ---- the graphics driver's variables from a game folder's .env ---------------
 # settings::LoadDriverVariables (runtime/settings.cpp): the Android app's only
 # way to give Turnip an FD_DEV_FEATURES or a TU_DEBUG. FD_, TU_, IR3_ and MESA_
