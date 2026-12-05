@@ -1,6 +1,7 @@
 #include "backdrop.h"
 
 #ifdef MW2_HAVE_VULKAN
+#include "pipeline.h"
 #include "spirv.h"
 #include "util.h"
 #include "../../log.h"
@@ -514,8 +515,10 @@ bool vk::backdrop::Create(VkDevice device, VkPhysicalDevice physical, VkFormat f
     g.device = device;
     g.physical = physical;
     g.format = format;
-    g.beginRendering = PFN_vkCmdBeginRenderingKHR(vkGetDeviceProcAddr(device, "vkCmdBeginRenderingKHR"));
-    g.endRendering = PFN_vkCmdEndRenderingKHR(vkGetDeviceProcAddr(device, "vkCmdEndRenderingKHR"));
+    g.beginRendering = PFN_vkCmdBeginRenderingKHR(
+        vk::pipeline::DeviceCommand(device, vk::device_commands::kBeginRendering));
+    g.endRendering = PFN_vkCmdEndRenderingKHR(
+        vk::pipeline::DeviceCommand(device, vk::device_commands::kEndRendering));
     if (!g.beginRendering || !g.endRendering || !MakePipeline() || !MakeDescriptors())
     {
         LOGW("vulkan: the screens are drawn without their backdrop");

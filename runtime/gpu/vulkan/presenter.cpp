@@ -106,6 +106,9 @@ namespace
         uint64_t generation = 0;
 #endif
         VkInstance instance = VK_NULL_HANDLE;
+        // The apiVersion the instance was created with: what a device made under
+        // it may use is the lower of this and its own (device_commands.h).
+        uint32_t instanceVersion = 0;
         VkSurfaceKHR surface = VK_NULL_HANDLE;
         VkPhysicalDevice physical = VK_NULL_HANDLE;
         VkDevice device = VK_NULL_HANDLE;
@@ -406,24 +409,22 @@ namespace
         // before that) are an extension too, and 1.0 is the version the APK
         // advertises on its Play-store device filter. Everything newer is
         // optional and asked for by extension or checked at device time.
-        // The highest the loader will admit to, capped at 1.3. It matters:
-        // dynamic rendering and extended dynamic state are core there, and
-        // a driver that has them in core rather than as extensions can only
-        // be asked for them by an application that says it targets 1.3.
-        app.apiVersion = VK_API_VERSION_1_0;
+        // Then 1.3, whatever the loader answers (device_commands.h). It
+        // matters: dynamic rendering and extended dynamic state are core
+        // there, and a driver that has them in core rather than as
+        // extensions can only be asked for them by an application that says
+        // it targets 1.3 -- Mesa's vkGetDeviceProcAddr gives a core name to
+        // an instance made for that version and no other, and Android before
+        // 13 answers 1.1 for every driver, a 1.3 Turnip included.
+        uint32_t enumerated = 0;
 #if defined(MW2_VULKAN_DYNAMIC)
         if (vkEnumerateInstanceVersion)
 #endif
         {
             uint32_t available = 0;
-            if (vkEnumerateInstanceVersion(&available) == VK_SUCCESS)
-            {
-                if (available >= VK_API_VERSION_1_3)
-                    app.apiVersion = VK_API_VERSION_1_3;
-                else if (available >= VK_API_VERSION_1_1)
-                    app.apiVersion = VK_API_VERSION_1_1;
-            }
+            if (vkEnumerateInstanceVersion(&available) == VK_SUCCESS) enumerated = available;
         }
+        app.apiVersion = vk::device_commands::AskedInstanceVersion(enumerated);
 
         // The loader would name these itself on Android; everywhere else they
         // come from SDL's list. A 1.0 instance has to name what 1.1 and 1.2
@@ -456,7 +457,18 @@ namespace
         info.pApplicationInfo = &app;
         info.enabledExtensionCount = uint32_t(extensions.size());
         info.ppEnabledExtensionNames = extensions.data();
-        if (!Check(vkCreateInstance(&info, nullptr, &g.instance), "vkCreateInstance")) return false;
+        VkResult made = vkCreateInstance(&info, nullptr, &g.instance);
+        if (made == VK_ERROR_INCOMPATIBLE_DRIVER &&
+            vk::device_commands::RetryInstanceVersion(app.apiVersion, enumerated) < app.apiVersion)
+        {
+            LOGW("vulkan: the driver refused an instance for Vulkan %u.%u; asking for the loader's %u.%u",
+                 vk::device_commands::Major(app.apiVersion), vk::device_commands::Minor(app.apiVersion),
+                 vk::device_commands::Major(enumerated), vk::device_commands::Minor(enumerated));
+            app.apiVersion = vk::device_commands::RetryInstanceVersion(app.apiVersion, enumerated);
+            made = vkCreateInstance(&info, nullptr, &g.instance);
+        }
+        if (!Check(made, "vkCreateInstance")) return false;
+        g.instanceVersion = app.apiVersion;
 #if defined(MW2_VULKAN_DYNAMIC)
         // Everything past this point is called through the driver's own
         // entry points rather than a link-time symbol (loader.h).
@@ -571,7 +583,7 @@ namespace
                  " not carry; it is not used");
         void* device = nullptr;
         void* queue = nullptr;
-        if (!vk::pipeline::CreateDevice(g.physical, g.queueFamily, extensions.data(),
+        if (!vk::pipeline::CreateDevice(g.physical, g.queueFamily, g.instanceVersion, extensions.data(),
                                         uint32_t(extensions.size()), &device, &queue, features))
             return false;
         g.device = static_cast<VkDevice>(device);

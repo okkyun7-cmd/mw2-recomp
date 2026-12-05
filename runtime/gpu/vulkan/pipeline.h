@@ -4,6 +4,8 @@
 #include <mutex>
 #include <string>
 
+#include "device_commands.h"
+
 // The Vulkan device the runtime draws on, the pipeline layout every translated
 // shader is built against, and the pipeline cache. The translator emits a fixed
 // interface (bindings.h), so one layout serves every shader and no reflection
@@ -25,11 +27,24 @@ namespace vk::pipeline
     // the renderer depends on, plus the caller's own (the swapchain, for the
     // window). Both the presenter's device and the headless one come from here.
     // Opaque handles: a VkPhysicalDevice in, a VkDevice and its VkQueue out.
+    // `instanceVersion` is the apiVersion the device's instance was created
+    // with: a device works at the lower of that and its own (device_commands.h),
+    // and which commands and feature structures it may be given depends on it.
     // `features` is a pNext chain of feature structures the caller's
     // extensions need, or null.
-    bool CreateDevice(void* physical, uint32_t queueFamily,
+    bool CreateDevice(void* physical, uint32_t queueFamily, uint32_t instanceVersion,
                       const char* const* extraExtensions, uint32_t extraCount,
                       void** device, void** queue, void* features = nullptr);
+    // What the device CreateDevice made was created with, which says by which
+    // names its dynamic rendering and dynamic state commands may be asked for
+    // (device_commands.h).
+    device_commands::Route CommandRoute();
+    // One of those commands, asked of `device` (a VkDevice) by the names it was
+    // created for; null where the driver did not give it.
+    device_commands::Function DeviceCommand(void* device, device_commands::Id id);
+    // The Vulkan version the device works at (VK_MAKE_API_VERSION): the
+    // lower of its instance's and its own.
+    uint32_t ApiVersion();
     // Whether the physical device (a VkPhysicalDevice) offers a device extension.
     bool DeviceHasExtension(void* physical, const char* name);
     // Its first queue family that can draw; UINT32_MAX if none.
