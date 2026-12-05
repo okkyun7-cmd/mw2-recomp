@@ -41,6 +41,19 @@
 // record has it under; so does every shader no superseded record concerns,
 // the warm-up's before any pipeline exists among them.
 //
+// What the draw read from that program's translation, and so what is kept
+// in its place (Notes): a draw of a program under its old name asks the
+// module for nothing but which interpolators it reads (ParamGenOf: the
+// temporary the title names is the parameter where the program reads it).
+// A small note per old name, `name -> interpolatorMask`, follows the
+// records in the cache file, written only when there is one, so a start from
+// that cache goes from the old name straight to the new without translating
+// the old (renderer_draw.cpp, PixelFromNote). A file without notes (every
+// one written before this) is read as it was, and a title that never asks
+// writes no note and the bytes it always did. Where the note does not answer
+// (a draw that does not ask for the parameter this time, a program with a
+// read-back) the old name is translated as it was.
+//
 // What this does not make cheap: the pipelines built under the new names are
 // new to the driver. The new module is another module, so its cache has no
 // entry for them: after the update a Black Ops III multiplayer start built 333
@@ -49,7 +62,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace vk::superseded
@@ -108,6 +124,65 @@ namespace vk::superseded
             out.erase(record.pixelShader);
         }
         return out;
+    }
+
+    // `name -> interpolatorMask` of the superseded pixel programs.
+    using Notes = std::unordered_map<uint64_t, uint32_t>;
+
+    // The notes to write: those loaded, and one for each superseded name
+    // whose module is there to read the mask from (`maskOf(name, mask)`),
+    // in the order of the names, so that the same list gives the same bytes.
+    template <class MaskOf>
+    std::vector<std::pair<uint64_t, uint32_t>> NotesToWrite(const Names& names, const Notes& loaded, MaskOf maskOf)
+    {
+        std::vector<std::pair<uint64_t, uint32_t>> out(loaded.begin(), loaded.end());
+        for (const uint64_t name : names)
+        {
+            uint32_t mask = 0;
+            if (!loaded.contains(name) && maskOf(name, mask)) out.emplace_back(name, mask);
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+
+    inline constexpr uint32_t kNotesMagic = 0x45544F4E;   // "NOTE"
+
+    // After the cache's records: the magic, the count, then name and mask
+    // for each. Nothing at all when there is none.
+    inline std::vector<uint8_t> EncodeNotes(const std::vector<std::pair<uint64_t, uint32_t>>& notes)
+    {
+        std::vector<uint8_t> out;
+        if (notes.empty()) return out;
+        const uint32_t head[2] = { kNotesMagic, uint32_t(notes.size()) };
+        out.resize(sizeof head + notes.size() * 12);
+        std::memcpy(out.data(), head, sizeof head);
+        uint8_t* at = out.data() + sizeof head;
+        for (const auto& [name, mask] : notes)
+        {
+            std::memcpy(at, &name, 8);
+            std::memcpy(at + 8, &mask, 4);
+            at += 12;
+        }
+        return out;
+    }
+
+    // What follows the records: nothing, or notes; anything else is not
+    // notes and is ignored, as a build before them ignored all of it.
+    inline void DecodeNotes(const uint8_t* bytes, size_t size, Notes& out)
+    {
+        uint32_t head[2]{};
+        if (size < sizeof head) return;
+        std::memcpy(head, bytes, sizeof head);
+        if (head[0] != kNotesMagic || head[1] > 50000 || size - sizeof head < size_t(head[1]) * 12) return;
+        const uint8_t* at = bytes + sizeof head;
+        for (uint32_t i = 0; i < head[1]; i++, at += 12)
+        {
+            uint64_t name;
+            uint32_t mask;
+            std::memcpy(&name, at, 8);
+            std::memcpy(&mask, at + 8, 4);
+            out[name] = mask;
+        }
     }
 
     // The record under the name that took its place.

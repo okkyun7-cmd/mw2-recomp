@@ -49,6 +49,9 @@ namespace vk::renderer::detail
         // is written without them unless a remaining record names one
         // (vk::superseded::Unwritten). Under g_recordedMutex.
         vk::superseded::Names g_supersededVertices;
+        // What the cache's file said of the superseded programs
+        // (PrewarmFromCache). Under g_recordedMutex.
+        vk::superseded::Notes g_supersededNotes;
         bool Superseded(uint64_t pixel)
         {
             std::lock_guard lock(g_recordedMutex);
@@ -174,7 +177,8 @@ namespace vk::renderer::detail
 
         static const bool traced = diag::Flag("MW2_TRACE_SHADER_LOADS");
         if (traced)
-            LOGI("shader drawn: %s %016llX", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash);
+            LOGI("shader drawn: %s %016llX%s", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash,
+                 type == shader::Type::Pixel && Superseded(hash) ? " (superseded by the generated parameter's program)" : "");
         uint32_t readBack = 0, paramGen = shader::kNoParamGen;
         bool untested = false;
         const uint64_t program = vk::renderer::ShaderHash(code, words);
@@ -1684,21 +1688,43 @@ namespace vk::renderer::detail
     // storage nor a megabyte of words. A shader is never taken out of
     // g.shaders before Shutdown and its words never change, so the pointers
     // stay good.
+    bool SupersededMask(uint64_t pixel, uint32_t& interpolatorMask)
+    {
+        {
+            std::lock_guard lock(g_recordedMutex);
+            const auto note = g_supersededNotes.find(pixel);
+            if (note == g_supersededNotes.end()) return false;
+            interpolatorMask = note->second;
+        }
+        std::lock_guard lock(g_shadersMutex);
+        return !g.readBackSlots.contains(pixel);
+    }
+
     void WriteShaderCache()
     {
         const char* path = ShaderCachePath();
         if (!path) return;
         std::vector<Recorded> recorded;
-        vk::superseded::Names unwritten;
+        vk::superseded::Names unwritten, superseded;
+        vk::superseded::Notes loadedNotes;
         {
             std::lock_guard lock(g_recordedMutex);
             recorded = g.recorded;
+            superseded = g_superseded;
+            loadedNotes = g_supersededNotes;
             unwritten = vk::superseded::Unwritten(g_superseded, g_supersededVertices, recorded);
         }
         if (recorded.empty()) return;
         std::vector<std::pair<uint64_t, const Shader*>> shaders;
+        std::vector<std::pair<uint64_t, uint32_t>> notes;
         {
             std::lock_guard lock(g_shadersMutex);
+            notes = vk::superseded::NotesToWrite(superseded, loadedNotes, [](uint64_t name, uint32_t& mask) {
+                const auto found = g.shaders.find(name);
+                if (found == g.shaders.end() || !found->second.module) return false;
+                mask = found->second.translation.interpolatorMask;
+                return true;
+            });
             shaders.reserve(g.shaders.size());
             for (const auto& [hash, shader] : g.shaders)
                 if (!unwritten.contains(hash)) shaders.emplace_back(hash, &shader);
@@ -1726,6 +1752,12 @@ namespace vk::renderer::detail
         }
         if (writeOk && std::fwrite(recorded.data(), sizeof(Recorded), recorded.size(), file) != recorded.size())
             writeOk = false;
+        // Nothing, for a title that never asks: the file as it always was.
+        if (writeOk)
+        {
+            const std::vector<uint8_t> bytes = vk::superseded::EncodeNotes(notes);
+            if (!bytes.empty() && std::fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size()) writeOk = false;
+        }
 
         if (std::fclose(file) != 0) writeOk = false;
 
@@ -1821,6 +1853,20 @@ namespace vk::renderer::detail
         if (header[3] && std::fread(wanted.data(), sizeof(Recorded), wanted.size(), file)
                              != wanted.size())
         { std::fclose(file); return; }
+        // What follows the records: the notes of the superseded programs, in
+        // a file written with some; anything else is ignored.
+        {
+            const long at = std::ftell(file);
+            if (at > 0 && at < fileSize)
+            {
+                std::vector<uint8_t> rest(size_t(fileSize - at));
+                if (std::fread(rest.data(), 1, rest.size(), file) == rest.size())
+                {
+                    std::lock_guard lock(g_recordedMutex);
+                    vk::superseded::DecodeNotes(rest.data(), rest.size(), g_supersededNotes);
+                }
+            }
+        }
         std::fclose(file);
 
         // Not the ones a program with the generated parameter has taken the

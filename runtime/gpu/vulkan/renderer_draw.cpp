@@ -756,13 +756,32 @@ namespace vk::renderer::detail
     // and is run at all (not in depth-only mode); kNoParamGen for any other
     // draw, whose program is the one without. One answer for the draw and
     // for the draw foreseen, as DrawnUnclipped's.
-    uint32_t ParamGenOf(const gpu::RegisterFile& r, const shader::Translation& pixel)
+    uint32_t ParamGenOf(const gpu::RegisterFile& r, uint32_t interpolatorMask)
     {
         if (!g.paramGen || !(r[gpu::SQ_PROGRAM_CNTL] >> 18 & 1) ||
             gpu::EdramMode(r[gpu::RB_MODECONTROL] & 7) != gpu::EdramMode::ColorDepth)
             return shader::kNoParamGen;
         const uint32_t reg = r[gpu::SQ_CONTEXT_MISC] >> 8 & 0xFF;
-        return reg < 16 && (pixel.interpolatorMask >> reg & 1) ? reg : shader::kNoParamGen;
+        return reg < 16 && (interpolatorMask >> reg & 1) ? reg : shader::kNoParamGen;
+    }
+
+    // A pixel program a cache's note says is superseded, drawn with the
+    // generated parameter: the program with it, found without making the one
+    // without (superseded_records.h). Null where the note does not answer
+    // (no note, a read-back, or the draw does not ask for it), and the draw
+    // goes the way it always went. `paramGen`: the temporary.
+    const Shader* PixelFromNote(const gpu::RegisterFile& r, const DrawCall& call, uint64_t& pixelName, uint32_t& paramGen)
+    {
+        uint32_t mask = 0;
+        if (!vk::renderer::detail::SupersededMask(call.pixelHash, mask)) return nullptr;
+        const uint32_t reg = ParamGenOf(r, mask);
+        if (reg == shader::kNoParamGen) return nullptr;
+        const uint64_t name = bindings::ParamGenProgram(call.pixelHash, reg);
+        const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords);
+        if (!generated) return nullptr;
+        pixelName = name;
+        paramGen = reg;
+        return generated;
     }
 
     // MW2_TRACE_PARAM_GEN: each pixel program a draw asks the generated
@@ -798,15 +817,17 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     gpu::detail::SetCurrentDrawStage("Draw_ShaderFor");
     const Shader* vertex = ShaderFor(shader::Type::Vertex, call.vertexHash,
                                      call.vertexCode, call.vertexWords);
-    const Shader* pixel = ShaderFor(shader::Type::Pixel, call.pixelHash,
-                                    call.pixelCode, call.pixelWords);
+    uint64_t pixelName = call.pixelHash;
+    uint32_t paramGen = shader::kNoParamGen;
+    const Shader* pixel = PixelFromNote(r, call, pixelName, paramGen);
+    const bool fromNote = pixel != nullptr;
+    if (!fromNote) pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
     if (!vertex || !pixel) { Skip("shader not translated"); return; }
     // A pixel program whose draws read a copy back through the console's
     // gamma curve is drawn with the one built to undo the curve in those
     // slots (bindings::ReadBackProgram); were that one not usable, with its
     // own, which reads the copy through the sRGB view.
-    uint64_t pixelName = call.pixelHash;
-    if (pixel->readBack)
+    if (!fromNote && pixel->readBack)
     {
         const uint64_t name = bindings::ReadBackProgram(call.pixelHash, pixel->readBack);
         if (const Shader* undoes = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
@@ -817,17 +838,20 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     }
     // And one that reads the generated parameter, with the one built to
     // find it in the temporary the title names (bindings::ParamGenProgram).
-    if constexpr (diag::kOn) TraceParamGen(r, call, pixel->translation);
-    uint32_t paramGen = ParamGenOf(r, pixel->translation);
-    if (paramGen != shader::kNoParamGen)
+    if (!fromNote)
     {
-        const uint64_t name = bindings::ParamGenProgram(pixelName, paramGen);
-        if (const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
+        if constexpr (diag::kOn) TraceParamGen(r, call, pixel->translation);
+        paramGen = ParamGenOf(r, pixel->translation.interpolatorMask);
+        if (paramGen != shader::kNoParamGen)
         {
-            pixel = generated;
-            pixelName = name;
+            const uint64_t name = bindings::ParamGenProgram(pixelName, paramGen);
+            if (const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
+            {
+                pixel = generated;
+                pixelName = name;
+            }
+            else paramGen = shader::kNoParamGen;
         }
-        else paramGen = shader::kNoParamGen;
     }
     // A vertex program that samples a texture: barriers name its stage from
     // here on (State::readStages).
@@ -2082,7 +2106,11 @@ void vk::renderer::Foresee(const gpu::RegisterFile& r, const DrawCall& call)
     ahead.lastValid = true;
 
     const Shader* vertex = ShaderFor(shader::Type::Vertex, call.vertexHash, call.vertexCode, call.vertexWords);
-    const Shader* pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
+    uint64_t pixelName = call.pixelHash;
+    uint32_t noted = shader::kNoParamGen;
+    const Shader* pixel = PixelFromNote(r, call, pixelName, noted);
+    const bool fromNote = pixel != nullptr;
+    if (!fromNote) pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
     if (!vertex || !pixel) return;
     // The vertex program the draw is made with, as DrawInSlot chooses it.
     uint64_t vertexName = call.vertexHash;
@@ -2096,8 +2124,7 @@ void vk::renderer::Foresee(const gpu::RegisterFile& r, const DrawCall& call)
         }
     }
     // The pixel program the draw is made with, as DrawInSlot chooses it.
-    uint64_t pixelName = call.pixelHash;
-    if (pixel->readBack)
+    if (!fromNote && pixel->readBack)
     {
         const uint64_t name = bindings::ReadBackProgram(call.pixelHash, pixel->readBack);
         if (const Shader* undoes = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
@@ -2106,7 +2133,8 @@ void vk::renderer::Foresee(const gpu::RegisterFile& r, const DrawCall& call)
             pixelName = name;
         }
     }
-    if (const uint32_t paramGen = ParamGenOf(r, pixel->translation); paramGen != shader::kNoParamGen)
+    if (const uint32_t paramGen = fromNote ? shader::kNoParamGen : ParamGenOf(r, pixel->translation.interpolatorMask);
+        paramGen != shader::kNoParamGen)
     {
         const uint64_t name = bindings::ParamGenProgram(pixelName, paramGen);
         if (const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))

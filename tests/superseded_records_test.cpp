@@ -70,6 +70,7 @@ namespace
 
     constexpr uint32_t kMagic = 0x32574D53, kVersion = 5;
     constexpr uint32_t kNotAsked = UINT32_MAX;
+    constexpr uint32_t kTemporaryReg = 2;
 
     // A name for microcode, standing in for the renderer's hash of it.
     uint64_t Hash(const std::vector<uint32_t>& code)
@@ -88,7 +89,8 @@ namespace
 
     // WriteShaderCache's bytes: the header, each shader's name, kind and
     // microcode, the records.
-    std::vector<uint8_t> Written(const std::vector<Program>& shaders, const std::vector<Recorded>& recorded)
+    std::vector<uint8_t> Written(const std::vector<Program>& shaders, const std::vector<Recorded>& recorded,
+                                 const std::vector<uint8_t>& notes = {})
     {
         std::vector<uint8_t> out;
         const uint32_t header[4] = { kMagic, kVersion, uint32_t(shaders.size()), uint32_t(recorded.size()) };
@@ -101,10 +103,12 @@ namespace
             Put(out, shader.code.data(), shader.code.size() * 4);
         }
         Put(out, recorded.data(), recorded.size() * sizeof(Recorded));
+        Put(out, notes.data(), notes.size());
         return out;
     }
 
-    bool Read(const std::vector<uint8_t>& bytes, std::vector<Program>& shaders, std::vector<Recorded>& recorded)
+    bool Read(const std::vector<uint8_t>& bytes, std::vector<Program>& shaders, std::vector<Recorded>& recorded,
+              vk::superseded::Notes* notes = nullptr)
     {
         size_t at = 0;
         const auto take = [&](void* to, size_t count) {
@@ -125,7 +129,9 @@ namespace
             if (!take(shader.code.data(), size_t(entry[1]) * 4)) return false;
         }
         recorded.assign(header[3], {});
-        return take(recorded.data(), recorded.size() * sizeof(Recorded)) && at == bytes.size();
+        if (!take(recorded.data(), recorded.size() * sizeof(Recorded))) return false;
+        if (at < bytes.size() && notes) vk::superseded::DecodeNotes(bytes.data() + at, bytes.size() - at, *notes);
+        return true;
     }
 
     size_t Count(const std::vector<Recorded>& records, uint64_t pixel)
@@ -143,6 +149,8 @@ namespace
         std::vector<Recorded> recorded;         // State::recorded
         vk::superseded::Names superseded;
         vk::superseded::Names vertices;         // g_supersededVertices
+        vk::superseded::Notes notes;            // g_supersededNotes
+        size_t oldTranslations = 0;             // old-name modules made at a draw that asks for the parameter
         std::vector<Recorded> prewarmed;        // what the start's warm-up is given
         std::vector<Recorded> asked;            // what Supersede asks of the warm-up besides
 
@@ -179,7 +187,7 @@ namespace
         {
             std::vector<Program> cached;
             std::vector<Recorded> wanted;
-            if (!Read(bytes, cached, wanted)) return false;
+            if (!Read(bytes, cached, wanted, &notes)) return false;
             for (const Program& shader : cached) Make(shader.name, shader.pixel, shader.code);
             vk::superseded::Drop(superseded, wanted, vertices);
             recorded.insert(recorded.end(), wanted.begin(), wanted.end());
@@ -195,7 +203,14 @@ namespace
                   bool untested = false)
         {
             uint64_t name = Hash(pixelCode);
-            Make(name, true, pixelCode);
+            // PixelFromNote: a note answers for a program that asks for it.
+            const auto note = notes.find(name);
+            const bool noted = note != notes.end() && reg != kNotAsked && paramGen && (note->second >> reg & 1);
+            if (!noted)
+            {
+                if (reg != kNotAsked && paramGen && !Has(name)) oldTranslations++;
+                Make(name, true, pixelCode);
+            }
             if (reg != kNotAsked && paramGen)
             {
                 name = bindings::ParamGenProgram(name, reg);
@@ -223,8 +238,18 @@ namespace
             std::vector<Program> kept;
             for (const Program& shader : shaders)
                 if (!unwritten.contains(shader.name)) kept.push_back(shader);
-            return Written(kept, recorded);
+            const auto notesOut = vk::superseded::NotesToWrite(
+                superseded, notes, [this](uint64_t name, uint32_t& mask) {
+                    for (const Program& shader : shaders)
+                        if (shader.name == name) { mask = MaskOf(shader.code); return true; }
+                    return false;
+                });
+            return Written(kept, recorded, vk::superseded::EncodeNotes(notesOut));
         }
+
+        // What the draw reads of a program's translation: the sprite reads
+        // the interpolator the title names for the parameter, the others r0.
+        static uint32_t MaskOf(const std::vector<uint32_t>& code) { return code[0] == 10 ? 1u << kTemporaryReg | 1u : 1u; }
 
         // The names of the shaders in the bytes Save gives.
         static std::vector<uint64_t> Names(const std::vector<uint8_t>& bytes)
@@ -351,6 +376,37 @@ int main()
         next.Draw(vertex, plain, kNotAsked, 1);
         next.Draw(vertex, sprite, kTemporary, 1, false);
         Check(next.Save() == after, "and, the program looked up again at its draw, writes the same bytes");
+        Check(next.oldTranslations == 0 && !next.Has(spriteName),
+              "a draw of the superseded program after a save and a load translates the old name zero times");
+        {
+            std::vector<Program> list;
+            std::vector<Recorded> records;
+            vk::superseded::Notes notes;
+            Check(Read(after, list, records, &notes) && notes.size() == 1 && notes.contains(spriteName) &&
+                      notes[spriteName] == Run::MaskOf(sprite),
+                  "the file holds one note, the old name and the interpolators it read, and no old-name module");
+        }
+        // Without notes (e73601a3's writer: the old modules in the file) the
+        // draw finds the module as before, and the next file has the note.
+        {
+            Run old;
+            Check(old.Load(cache), "a cache with the old modules and no notes loads");
+            old.Draw(vertex, sprite, kTemporary, 1);
+            Check(old.oldTranslations == 0 && old.notes.empty(), "no note: the module in the file answers, as before");
+            Check(Run::Names(old.Save()) == names && Run::Names(old.Save()).size() == 4,
+                  "and what it writes has no old module and the note");
+            // d31a552b's writer: no old module, no note: translated at the draw, once.
+            Run bare;
+            Check(bare.Load(Written({ { vertex, false, vertexCode }, { withParameter, true, sprite },
+                                      { plainName, true, plain } }, { }))
+                      && bare.notes.empty(), "a cache without the old module and without a note loads");
+            bare.Draw(vertex, sprite, kTemporary, 1);
+            Check(bare.oldTranslations == 1, "no note and no module: the old name is translated at the draw, as before");
+            Run again;
+            Check(again.Load(bare.Save()), "and what that writes loads");
+            again.Draw(vertex, sprite, kTemporary, 1);
+            Check(again.oldTranslations == 0, "and is not translated again at the start after");
+        }
 
         // The vertex program named under two names: one superseded, one not.
         Run shared;

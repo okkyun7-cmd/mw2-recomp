@@ -1529,6 +1529,12 @@ namespace vk::renderer::detail
     // pipelines, or what the driver's cache holds. Any thread.
     void NoteUnsaved();
     void WriteShaderCache();
+    // The interpolators a pixel program read that a program with the
+    // generated parameter has taken the place of, from the cache's note or
+    // the module, where the module need not be made again to know it; false
+    // for any other program, and for one with a read-back
+    // (superseded_records.h). Consumer's thread.
+    bool SupersededMask(uint64_t pixel, uint32_t& interpolatorMask);
     // Both written whole, once the threads that add to them have stopped.
     void SaveCachesAtEnd();
     void PrewarmFromCache();
