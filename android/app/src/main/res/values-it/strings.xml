@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Ogni impostazione di una preimpostazione, singolarmente: risoluzione, limite frame rate, ombre del sole, moltiplicatore di rendering, risoluzione dinamica e driver grafico. Se ne modifichi una, la preimpostazione diventa Personalizzato.</string>
     <string name="section_advanced">Grafica avanzata</string>
     <string name="advanced_intro">Risoluzione, limite frame rate e ombre del sole si possono cambiare anche dal menu del gioco mentre giochi, con effetto immediato. Moltiplicatore di rendering, risoluzione dinamica e driver grafico hanno effetto al prossimo avvio del gioco.</string>
+    <string name="advanced_intro_mali">Limite frame rate e ombre del sole si possono cambiare anche dal menu del gioco mentre giochi, con effetto immediato. Scala di risoluzione (con questo chip imposta la dimensione della scena 3D), moltiplicatore di rendering, risoluzione dinamica e driver grafico hanno effetto al prossimo avvio del gioco.</string>
     <string name="advanced_back">Torna a Grafica</string>
     <string name="resolution">Scala di risoluzione: %1$d%%</string>
     <string name="resolution_hint">La percentuale dei pixel dello schermo con cui viene creata l\'immagine, che poi lo schermo ingrandisce. Dal 60 al 75% il risultato è vicino all\'immagine originale della console.</string>
+    <string name="resolution_mali">Scala di risoluzione (scena 3D): %1$d%%</string>
+    <string name="resolution_hint_mali">Con questo chip grafico (un Mali) imposta la dimensione della scena 3D e non quella dell\'intera immagine: la larghezza massima con cui la scena viene disegnata. 100% è la scena intera, ridotta solo quando il chip grafico è in ritardo; i valori più bassi la fanno partire più piccola, fino al 35%. Menu e HUD restano nitidi. Richiede il riavvio del gioco.</string>
     <string name="render_scale">Moltiplicatore di rendering: %1$dx</string>
     <string name="render_scale_hint">Disegna tutto due o tre volte più largo e alto rispetto alla console, per bordi più nitidi, con un carico sul chip grafico da due a quattro volte maggiore. Richiede il riavvio del gioco.</string>
     <string name="scene">Risoluzione dinamica: %1$s</string>
@@ -427,6 +430,7 @@
     <string name="menu_bots">Bot nelle mie partite</string>
     <string name="menu_bots_none">Nessuno</string>
     <string name="menu_resolution">Scala di risoluzione</string>
+    <string name="menu_resolution_mali">Scala di risoluzione (scena 3D)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">Nitidezza</string>
     <string name="menu_fps_limit">Limite frame rate</string>

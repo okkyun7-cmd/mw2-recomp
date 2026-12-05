@@ -208,9 +208,12 @@
     <string name="advanced_graphics_hint">Each setting of a preset by itself: resolution, frame-rate limit, sun shadows, render multiplier, dynamic resolution and the graphics driver. Changing one makes the preset Custom.</string>
     <string name="section_advanced">Advanced graphics</string>
     <string name="advanced_intro">Resolution, frame-rate limit and sun shadows can also be changed in the game\'s own menu while you play, and take effect at once. Render multiplier, dynamic resolution and graphics driver take effect the next time the game starts.</string>
+    <string name="advanced_intro_mali">Frame-rate limit and sun shadows can also be changed in the game\'s own menu while you play, and take effect at once. Resolution scale (it sizes the 3D scene on this chip), render multiplier, dynamic resolution and graphics driver take effect the next time the game starts.</string>
     <string name="advanced_back">Back to Graphics</string>
     <string name="resolution">Resolution scale: %1$d%%</string>
     <string name="resolution_hint">The share of the screen\'s pixels the picture is made at; the screen enlarges it. 60 to 75% is close to the console\'s own picture.</string>
+    <string name="resolution_mali">Resolution scale (3D scene): %1$d%%</string>
+    <string name="resolution_hint_mali">On this graphics chip (a Mali) this sizes the 3D scene and not the whole picture: the most of its width the scene is drawn at. 100% is the whole scene, made smaller only while the graphics chip is late; lower values start it smaller, down to 35%. The menus and the HUD stay sharp. Needs the game restarted.</string>
     <string name="render_scale">Render multiplier: %1$dx</string>
     <string name="render_scale_hint">Draws everything two or three times wider and taller than the console did, for sharper edges, at two to four times the graphics chip\'s work. Needs the game restarted.</string>
     <string name="scene">Dynamic resolution: %1$s</string>
@@ -471,6 +474,7 @@
     <string name="menu_bots">Bots in my matches</string>
     <string name="menu_bots_none">None</string>
     <string name="menu_resolution">Resolution scale</string>
+    <string name="menu_resolution_mali">Resolution scale (3D scene)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">Sharpening</string>
     <string name="menu_fps_limit">Frame-rate limit</string>

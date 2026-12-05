@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">프리셋의 각 설정을 하나씩 바꿀 수 있어요: 해상도, 프레임 제한, 태양 그림자, 렌더링 배율, 동적 해상도, 그래픽 드라이버. 하나라도 바꾸면 프리셋이 사용자 지정으로 바뀌어요.</string>
     <string name="section_advanced">고급 그래픽</string>
     <string name="advanced_intro">해상도, 프레임 제한, 태양 그림자는 플레이 중에 게임 메뉴에서도 바꿀 수 있고 바로 적용돼요. 렌더링 배율, 동적 해상도, 그래픽 드라이버는 다음에 게임을 시작할 때 적용돼요.</string>
+    <string name="advanced_intro_mali">프레임 제한과 태양 그림자는 플레이 중에 게임 메뉴에서도 바꿀 수 있고 바로 적용돼요. 해상도 배율(이 칩에서는 3D 화면의 크기), 렌더링 배율, 동적 해상도, 그래픽 드라이버는 다음에 게임을 시작할 때 적용돼요.</string>
     <string name="advanced_back">그래픽으로 돌아가기</string>
     <string name="resolution">해상도 배율: %1$d%%</string>
     <string name="resolution_hint">화면 픽셀 중 몇 퍼센트로 화면을 그릴지 정해요. 그린 화면은 디스플레이에 맞게 확대돼요. 추천 값은 60~75% i.e. 콘솔 원래 화질 수준이에요.</string>
+    <string name="resolution_mali">해상도 배율 (3D 화면): %1$d%%</string>
+    <string name="resolution_hint_mali">이 그래픽 칩(Mali)에서는 화면 전체가 아니라 3D 화면의 크기를 정해요. 3D 화면을 그리는 가로 크기의 최대치예요. 100%는 전체 크기이고, 그래픽 칩이 버거울 때만 작아져요. 값을 낮추면 처음부터 더 작게 그리고, 최소는 35%예요. 메뉴와 HUD는 선명하게 유지돼요. 게임을 다시 시작해야 해요.</string>
     <string name="render_scale">렌더 배수: %1$dx</string>
     <string name="render_scale_hint">모든 것을 콘솔보다 가로세로 두세 배 크게 그려서 테두리가 더 선명해지지만, 그래픽 칩 부담은 두 배에서 네 배로 늘어나요. 게임을 다시 시작해야 해요.</string>
     <string name="scene">동적 해상도: %1$s</string>
@@ -425,6 +428,7 @@
     <string name="menu_bots">내 매치의 봇</string>
     <string name="menu_bots_none">없음</string>
     <string name="menu_resolution">해상도 배율</string>
+    <string name="menu_resolution_mali">해상도 배율 (3D 화면)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">선명도</string>
     <string name="menu_fps_limit">프레임 제한</string>

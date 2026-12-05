@@ -23,6 +23,7 @@
 #include "util.h"
 #include "../registers.h"
 #include "../texture.h"
+#include "../../scene_share.h"
 #include "../../adaptive.h"
 #include "../../env.h"
 #include "../../stutters.h"
@@ -754,20 +755,14 @@ namespace vk::renderer::detail
         // of its surfaces while the graphics chip is late with a frame.
         struct Scene
         {
-            // The shares of the scene's width and height it is drawn at.
-            // The last two are for a chip nobody here has measured, which
-            // starts at the console's scene whatever it is: at 58% that
-            // scene is the 582x336 an Adreno 650's own smaller one comes
-            // down to.
-            // The two after those are for a chip still far behind at 58%,
-            // and only where the scene may go that far (`levels`): 50% is
-            // the 512x300 the smallest scene a title is given is.
-            static constexpr float kShares[] = { 1.0f, 0.92f, 0.84f, 0.76f, 0.70f, 0.64f, 0.58f, 0.50f, 0.42f };
-            static constexpr uint32_t kLevels = uint32_t(std::size(kShares));
-            static constexpr uint32_t kUsualLevels = 7;
-            // How many of the shares this run steps through: the usual ones,
-            // and on a Mali the two below (MW2_SCENE_FLOOR=<percent> says).
-            uint32_t levels = kUsualLevels;
+            // The shares of the scene's width and height it is drawn at
+            // (runtime/scene_share.h).
+            static constexpr uint32_t kLevels = scene_share::kLevels;
+            // How many of the shares this run steps through, and which is
+            // the first, where the scene starts and the most it is drawn at:
+            // the usual ones, and on a Mali the three below (MW2_SCENE_FLOOR
+            // and MW2_SCENE_CEILING say; scene_share::Plan).
+            uint32_t levels = scene_share::kUsualLevels, top = 0;
             bool on = false;
             // MW2_SCENE_SHARE: no stepping, one step, or it and the whole
             // scene in turn every so many frames.

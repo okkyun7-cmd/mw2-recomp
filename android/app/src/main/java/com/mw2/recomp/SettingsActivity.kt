@@ -37,6 +37,10 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private lateinit var prefs: Prefs
+
+    /** Whether the phone's graphics chip is a Mali, where the Resolution scale sizes the 3D scene (ResolutionScale). */
+    private val onMali: Boolean by lazy { ResolutionScale.isMali(DeviceInfo.gpu(this)) }
+
     private val tabButtons = mutableListOf<Button>()
     private val tabPages = mutableListOf<android.view.View>()
 
@@ -638,12 +642,15 @@ class SettingsActivity : AppCompatActivity() {
         resolution.max = 65                       // 35% to 100%
         resolution.setOnSeekBarChangeListener(object : Simple() {
             override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                resolutionLabel.text = getString(R.string.resolution, value + 35)
+                resolutionLabel.text = getString(ResolutionScale.label(onMali), value + 35)
                 if (!fromUser) return
                 prefs.resolutionScale = (value + 35) / 100f
                 showPreset()
             }
         })
+        // On a Mali the slider sizes the 3D scene, and says so (ResolutionScale).
+        findViewById<TextView>(R.id.resolution_hint).setText(ResolutionScale.hint(onMali))
+        findViewById<TextView>(R.id.advanced_intro).setText(ResolutionScale.advancedIntro(onMali))
 
         // The first stop is Auto: the screen's rate, and under it the
         // fastest the device keeps (Prefs.fpsFollowsDevice).
@@ -807,7 +814,8 @@ class SettingsActivity : AppCompatActivity() {
         showPreset()
         val resolution: SeekBar = findViewById(R.id.resolution)
         resolution.progress = ((prefs.resolutionScale * 100f) - 35f).roundToInt().coerceIn(0, 65)
-        findViewById<TextView>(R.id.resolution_label).text = getString(R.string.resolution, resolution.progress + 35)
+        findViewById<TextView>(R.id.resolution_label).text =
+            getString(ResolutionScale.label(onMali), resolution.progress + 35)
 
         showFpsLimit()
 

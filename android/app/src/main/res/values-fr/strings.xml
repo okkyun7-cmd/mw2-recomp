@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Chaque réglage d\'un préréglage séparément : résolution, limite d\'images par seconde, ombres du soleil, multiplicateur de rendu, résolution dynamique et pilote graphique. En modifier un fait passer le préréglage sur Personnalisé.</string>
     <string name="section_advanced">Graphismes avancés</string>
     <string name="advanced_intro">La résolution, la limite d\'images par seconde et les ombres du soleil peuvent aussi être modifiées dans le menu du jeu en cours de partie, avec effet immédiat. Le multiplicateur de rendu, la résolution dynamique et le pilote graphique prennent effet au prochain lancement du jeu.</string>
+    <string name="advanced_intro_mali">La limite d\'images par seconde et les ombres du soleil peuvent aussi être modifiées dans le menu du jeu en cours de partie, avec effet immédiat. L\'échelle de résolution (sur cette puce, elle règle la taille de la scène 3D), le multiplicateur de rendu, la résolution dynamique et le pilote graphique prennent effet au prochain lancement du jeu.</string>
     <string name="advanced_back">Retour aux graphismes</string>
     <string name="resolution">Échelle de résolution : %1$d %%</string>
     <string name="resolution_hint">La part des pixels de l\'écran utilisée pour créer l\'image ; l\'écran l\'agrandit ensuite. De 60 à 75 % imite l\'image d\'origine de la console.</string>
+    <string name="resolution_mali">Échelle de résolution (scène 3D) : %1$d %%</string>
+    <string name="resolution_hint_mali">Sur cette puce graphique (un Mali), ce réglage détermine la taille de la scène 3D et non celle de toute l\'image : la largeur maximale à laquelle la scène est dessinée. 100 % correspond à la scène entière, réduite seulement quand la puce graphique prend du retard ; les valeurs plus basses la font démarrer plus petite, jusqu\'à 35 %. Les menus et le HUD restent nets. Nécessite de redémarrer le jeu.</string>
     <string name="render_scale">Multiplicateur de rendu : %1$dx</string>
     <string name="render_scale_hint">Affiche tout deux ou trois fois plus large et plus haut que la console, pour des contours plus nets, avec deux à quatre fois plus de travail pour la puce graphique. Nécessite de redémarrer le jeu.</string>
     <string name="scene">Résolution dynamique : %1$s</string>
@@ -427,6 +430,7 @@
     <string name="menu_bots">Bots dans mes parties</string>
     <string name="menu_bots_none">Aucun</string>
     <string name="menu_resolution">Échelle de résolution</string>
+    <string name="menu_resolution_mali">Échelle de résolution (scène 3D)</string>
     <string name="menu_percent">%1$d %%</string>
     <string name="menu_sharpening">Netteté</string>
     <string name="menu_fps_limit">Limite d\'images par seconde</string>

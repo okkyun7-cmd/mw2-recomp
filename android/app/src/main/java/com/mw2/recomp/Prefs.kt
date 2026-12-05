@@ -77,7 +77,9 @@ class Prefs(context: Context) {
      * compositor scales it up, which costs nothing: the phone's display
      * pipeline does that anyway. At 0.7 a 1080p phone renders 756p, close to
      * the console's own, and it is the single biggest thing a weak device can
-     * be given.
+     * be given. Not on a Mali, whose swapchain is the title's own frame
+     * whatever the surface's size: there it is the 3D scene's size instead
+     * (ResolutionScale).
      */
     var resolutionScale: Float
         get() = store.getFloat(KEY_RESOLUTION, 0f).let { if (it <= 0f) 0.7f else it }

@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">逐项调整预设的设置：分辨率、帧率上限、阳光阴影、渲染倍数、动态分辨率和图形驱动。修改任意一项后，预设会变为“自定义”。</string>
     <string name="section_advanced">高级画面设置</string>
     <string name="advanced_intro">分辨率、帧率上限和阳光阴影也可以在游戏中通过游戏自己的菜单修改，并立即生效。渲染倍数、动态分辨率和图形驱动会在下次启动游戏时生效。</string>
+    <string name="advanced_intro_mali">帧率上限和阳光阴影也可以在游戏中通过游戏自己的菜单修改，并立即生效。分辨率缩放（在这款芯片上决定 3D 场景的大小）、渲染倍数、动态分辨率和图形驱动会在下次启动游戏时生效。</string>
     <string name="advanced_back">返回画面设置</string>
     <string name="resolution">分辨率缩放：%1$d%%</string>
     <string name="resolution_hint">画面按屏幕像素的这一比例渲染，再由屏幕放大显示。设为 60 到 75% i.e. 接近主机原本的画面。</string>
+    <string name="resolution_mali">分辨率缩放（3D 场景）：%1$d%%</string>
+    <string name="resolution_hint_mali">在这款图形芯片（Mali）上，这一项决定的是 3D 场景的大小，而不是整个画面：场景绘制时最大的宽度。100% 为完整场景，只有图形芯片跟不上时才会缩小；值越低，场景一开始就越小，最低 35%。菜单和 HUD 保持清晰。需要重启游戏。</string>
     <string name="render_scale">渲染倍数：%1$dx</string>
     <string name="render_scale_hint">以主机两到三倍的宽度和高度渲染所有内容，边缘更锐利，但图形芯片负载会增加到两到四倍。需要重启游戏。</string>
     <string name="scene">动态分辨率：%1$s</string>
@@ -425,6 +428,7 @@
     <string name="menu_bots">我的对局中的机器人</string>
     <string name="menu_bots_none">无</string>
     <string name="menu_resolution">分辨率缩放</string>
+    <string name="menu_resolution_mali">分辨率缩放（3D 场景）</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">锐化</string>
     <string name="menu_fps_limit">帧率上限</string>

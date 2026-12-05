@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Poszczególne opcje ustawienia wstępnego: rozdzielczość, limit klatek, cienie od słońca, mnożnik renderowania, dynamiczna rozdzielczość i sterownik grafiki. Zmiana którejkolwiek z nich przełącza ustawienie wstępne na Własny.</string>
     <string name="section_advanced">Zaawansowana grafika</string>
     <string name="advanced_intro">Rozdzielczość, limit klatek i cienie od słońca możesz też zmienić w menu gry podczas rozgrywki. Zmiany działają od razu. Mnożnik renderowania, dynamiczna rozdzielczość i sterownik grafiki zaczną działać przy następnym uruchomieniu gry.</string>
+    <string name="advanced_intro_mali">Limit klatek i cienie od słońca możesz też zmienić w menu gry podczas rozgrywki. Zmiany działają od razu. Skala rozdzielczości (przy tym układzie określa rozmiar sceny 3D), mnożnik renderowania, dynamiczna rozdzielczość i sterownik grafiki zaczną działać przy następnym uruchomieniu gry.</string>
     <string name="advanced_back">Wróć do grafiki</string>
     <string name="resolution">Skala rozdzielczości: %1$d%%</string>
     <string name="resolution_hint">Część pikseli ekranu, w jakiej powstaje obraz. Ekran go potem powiększa. Ustaw 60–75% i uzyskasz obraz zbliżony do tego z konsoli.</string>
+    <string name="resolution_mali">Skala rozdzielczości (scena 3D): %1$d%%</string>
+    <string name="resolution_hint_mali">Przy tym układzie graficznym (Mali) ustawia to rozmiar sceny 3D, a nie całego obrazu: największą szerokość, w jakiej rysowana jest scena. 100% to cała scena, zmniejszana tylko wtedy, gdy układ graficzny nie nadąża; niższe wartości zaczynają od mniejszej sceny, aż do 35%. Menu i HUD pozostają ostre. Wymaga ponownego uruchomienia gry.</string>
     <string name="render_scale">Mnożnik renderowania: %1$dx</string>
     <string name="render_scale_hint">Renderuje wszystko w dwu- lub trzykrotnie większej szerokości i wysokości niż konsola, co daje ostrzejsze krawędzie, ale wymaga od układu graficznego dwa do czterech razy więcej pracy. Wymaga ponownego uruchomienia gry.</string>
     <string name="scene">Dynamiczna rozdzielczość: %1$s</string>
@@ -428,6 +431,7 @@
     <string name="menu_bots">Boty w moich meczach</string>
     <string name="menu_bots_none">Brak</string>
     <string name="menu_resolution">Skala rozdzielczości</string>
+    <string name="menu_resolution_mali">Skala rozdzielczości (scena 3D)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">Wyostrzanie</string>
     <string name="menu_fps_limit">Limit klatek</string>
