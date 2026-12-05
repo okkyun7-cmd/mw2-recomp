@@ -1534,17 +1534,27 @@ of them real compiles (4 out of the cache), 28.7 s added up over the worker
 threads (86 ms each, 358 ms the longest), once.
 
 The cache file also stopped holding what only the superseded records used
-(`Unwritten`): the program under the old name, which a draw looks up first
-and translates again at its first draw of a start when it is not in the
-file, and the vertex programs only those records named. A shader a remaining
-record names stays, under whichever name, and so does one no superseded
-record concerns (a warm-up's shader before any pipeline exists). Without
-this the same phone's file held 884 shaders for 492 pipelines, 322 of them
-such, about 150 ms before the first frame of every start. A title that never
-asks writes the same bytes as before.
+(`Unwritten`): the program under the old name and the vertex programs only
+those records named. A shader a remaining record names stays, under whichever
+name, and so does one no superseded record concerns (a warm-up's shader before
+any pipeline exists). Without this the same phone's file held 884 shaders for
+492 pipelines, 322 of them such, about 150 ms before the first frame of every
+start. A draw reads nothing of the old module but which interpolators it
+reads (`ParamGenOf`), so a small note per old name, `name -> interpolator
+mask` (12 bytes, after the records, behind a magic and a count; written only
+when there is one, `kCacheVersion` unchanged), stands in for it: from the
+cache a draw goes from the old name straight to the new one
+(`PixelFromNote`), with no translation of the old. Where the note does not
+answer (a draw that does not ask for the parameter this time, a program with a
+read-back) the old name is translated as before. A file without notes loads as
+it did, and a title that never asks writes the same bytes as before.
+Measured on Windows (World at War's multiplayer, Dome, no window; the start
+after the update session, from the cache that session wrote): old-name
+translations at draws 0 at e73601a3 (the modules are in the file), 3 with the
+modules left out and no note, 0 with the notes.
 `tests/superseded_records_test.cpp` has the rule; the renderer's use of it
-has been run on a device for the records, and not for the shaders'
-omission.
+has been run on Windows for the records and the notes, and on no phone for
+the shaders' omission.
 
 ## Pipelines
 
