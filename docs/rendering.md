@@ -1468,6 +1468,39 @@ Not built: a point sprite's coordinates in z and w. Points are a pixel each
 here (`kExportPointSize`), no title's program found so far reads them, and
 they stay nought.
 
+The sign is what a title's shader source calls `VFACE`. Black Ops III's
+lighting programs (237 to 314 of them a scene, at the scene's 880-wide 2x
+surface) read nothing else of the parameter: `rcpc` of x, `sge` against
+nought, and the normal is multiplied by the plus or minus one that gives
+(`498432C681663A12`, instructions 12 to 25), so a two-sided surface seen from
+behind is lit by its other side. Without the parameter x was nought and
+every face was lit as a front face. The face is `gl_FrontFacing` under the
+winding the culling uses (`FacesFor`).
+
+What it changes, on Windows (5 December 2026, an RTX 5080, 1280x720): one
+recorded stream a scene (`MW2_RECORD_STREAM`) replayed with
+`MW2_NO_PARAM_GEN=1` and without, every frame written and compared pixel by
+pixel. Two replays with the parameter are the same in every pixel of every
+frame (Black Ops III, both scenes).
+
+| scene, frames | frames that differ by over 24 levels, the most of a frame | what differs |
+|---|---|---|
+| World at War, Dome with six bots, 1,500 | 717, 25.7% | the far plumes, the dome's haze and light shafts, a grenade's smoke: with the sprite programs' draws left out as the measure (`MW2_SKIP_SHADER`), the sprites paint 1% or more of the picture in 949 frames with the parameter; without it they paint under a fifth as much in 314 of those (50 stretches of 1 to 33 frames) and over 1.5 times as much in 2 |
+| Black Ops, Operation 40's street, 500 | 478, 1.9% | the glow round the lamps, absent without; the compass letters round the D-pad hint, drawn only with |
+| Black Ops, Nuketown with six bots, 500 | 272, 2.0% | the sprinkler's mist, thinner without; the rainbow, drawn only with |
+| Black Ops III, Combine with bots, 400 | 142, 1.2% | palm fronds seen from below: lit yellow by the sun without, in shade with (the face's sign) |
+| Black Ops III, The Giant, 600 | 204, 0.12% | a chain-link fence, a little darker with; nothing over 100 levels lighter in any frame, and the specks that are in one frame only (snow, sparks) are in the same 435 frames at the same places either way |
+
+None of these was compared with a console's own picture. The harness's
+flicker check over World at War's two replays (taken as calm play at 60
+frames a second) flags five frames without the parameter and three with: the
+three are in both (a reload, the red of a hit, the player's own shot), the
+two more are a plume there for one frame. The ring consumer's processor
+time in the 420-frame Dome recording, the least of five passes, three runs
+each in turn: 0.92, 1.11 and 1.10 ms a frame without, 1.09, 1.11 and 1.18
+with; on an AYN Thor the match runs at 116.2 to 116.6 frames a second
+without and 114.8 to 116.8 with.
+
 ## Pipelines
 
 `PipelineKey` holds the two shader hashes, the attachment formats, the
