@@ -287,6 +287,29 @@ add_executable(param-gen-test
 target_include_directories(param-gen-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME param-gen COMMAND param-gen-test)
 
+# ---- the generated parameter, drawn ----------------------------------------
+# The same module put before a Vulkan driver: a triangle over a small float
+# target, every pixel read back. The face's sign under both of the register's
+# windings, both ways round, under a viewport of negative and of positive
+# height, with the winding set at the draw and built into the pipeline; the
+# place under a scale and for the scene drawn smaller; a line, a point and a
+# rectangle list. Made where there is a loader to link, under Linux (Mesa's
+# lavapipe is device enough; not tried in a Windows build); skipped where no
+# device is found.
+if(TARGET Vulkan::Vulkan AND NOT WIN32)
+    add_executable(param-gen-draw-test
+        "${CMAKE_CURRENT_SOURCE_DIR}/param_gen_draw_test.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/pipeline.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/bc_decoder.cpp")
+    target_compile_definitions(param-gen-draw-test PRIVATE MW2_HAVE_VULKAN=1)
+    target_include_directories(param-gen-draw-test PRIVATE "${MW2_RUNTIME}" "${MW2_RUNTIME}/gpu/vulkan")
+    target_link_libraries(param-gen-draw-test PRIVATE Vulkan::Vulkan)
+    add_test(NAME param-gen-draw COMMAND param-gen-draw-test)
+    set_tests_properties(param-gen-draw PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()
+
 # ---- a recorded command stream is played only when it is whole -------------
 # The replay executes a recording's records as it reads them; a file whose
 # run ended before the recording did stops short. Its records must chain from
