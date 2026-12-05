@@ -45,6 +45,10 @@ namespace vk::renderer::detail
         // The pixel programs' names a program with the generated parameter
         // has taken the place of (Supersede). Under g_recordedMutex.
         vk::superseded::Names g_superseded;
+        // The vertex programs of the records that left with them; the cache
+        // is written without them unless a remaining record names one
+        // (vk::superseded::Unwritten). Under g_recordedMutex.
+        vk::superseded::Names g_supersededVertices;
         bool Superseded(uint64_t pixel)
         {
             std::lock_guard lock(g_recordedMutex);
@@ -1106,6 +1110,7 @@ namespace vk::renderer::detail
             {
                 std::lock_guard lock(g_recordedMutex);
                 vk::superseded::Supersede(g_superseded, g.recorded, pixel, dropped);
+                vk::superseded::NoteVertices(g_supersededVertices, dropped);
             }
             if (dropped.empty()) return;
             // A draw that did ask for one of them again would record it again.
@@ -1684,16 +1689,19 @@ namespace vk::renderer::detail
         const char* path = ShaderCachePath();
         if (!path) return;
         std::vector<Recorded> recorded;
+        vk::superseded::Names unwritten;
         {
             std::lock_guard lock(g_recordedMutex);
             recorded = g.recorded;
+            unwritten = vk::superseded::Unwritten(g_superseded, g_supersededVertices, recorded);
         }
         if (recorded.empty()) return;
         std::vector<std::pair<uint64_t, const Shader*>> shaders;
         {
             std::lock_guard lock(g_shadersMutex);
             shaders.reserve(g.shaders.size());
-            for (const auto& [hash, shader] : g.shaders) shaders.emplace_back(hash, &shader);
+            for (const auto& [hash, shader] : g.shaders)
+                if (!unwritten.contains(hash)) shaders.emplace_back(hash, &shader);
         }
         const std::string tmpPath = std::string(path) + ".tmp";
         std::FILE* file = std::fopen(tmpPath.c_str(), "wb");
@@ -1822,7 +1830,7 @@ namespace vk::renderer::detail
             size_t superseded = 0;
             {
                 std::lock_guard lock(g_recordedMutex);
-                superseded = vk::superseded::Drop(g_superseded, wanted);
+                superseded = vk::superseded::Drop(g_superseded, wanted, g_supersededVertices);
             }
             if (superseded)
             {

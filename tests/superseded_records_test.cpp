@@ -27,6 +27,7 @@
 #include "bindings.h"
 #include "superseded_records.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -141,6 +142,7 @@ namespace
         std::vector<Program> shaders;           // State::shaders, in the order they were made
         std::vector<Recorded> recorded;         // State::recorded
         vk::superseded::Names superseded;
+        vk::superseded::Names vertices;         // g_supersededVertices
         std::vector<Recorded> prewarmed;        // what the start's warm-up is given
         std::vector<Recorded> asked;            // what Supersede asks of the warm-up besides
 
@@ -166,6 +168,7 @@ namespace
                 if (without != program && without != bindings::UntestedProgram(program)) continue;
                 std::vector<Recorded> dropped;
                 vk::superseded::Supersede(superseded, recorded, without, dropped);
+                vk::superseded::NoteVertices(vertices, dropped);
                 for (const Recorded& record : dropped) asked.push_back(vk::superseded::Renamed(record, name));
                 return;
             }
@@ -178,7 +181,7 @@ namespace
             std::vector<Recorded> wanted;
             if (!Read(bytes, cached, wanted)) return false;
             for (const Program& shader : cached) Make(shader.name, shader.pixel, shader.code);
-            vk::superseded::Drop(superseded, wanted);
+            vk::superseded::Drop(superseded, wanted, vertices);
             recorded.insert(recorded.end(), wanted.begin(), wanted.end());
             prewarmed = wanted;
             return true;
@@ -212,7 +215,27 @@ namespace
             recorded.push_back(record);
         }
 
-        std::vector<uint8_t> Save() const { return Written(shaders, recorded); }
+        // WriteShaderCache: the shaders no remaining record needs, and that
+        // a superseded record concerned, are not written.
+        std::vector<uint8_t> Save() const
+        {
+            const vk::superseded::Names unwritten = vk::superseded::Unwritten(superseded, vertices, recorded);
+            std::vector<Program> kept;
+            for (const Program& shader : shaders)
+                if (!unwritten.contains(shader.name)) kept.push_back(shader);
+            return Written(kept, recorded);
+        }
+
+        // The names of the shaders in the bytes Save gives.
+        static std::vector<uint64_t> Names(const std::vector<uint8_t>& bytes)
+        {
+            std::vector<Program> list;
+            std::vector<Recorded> records;
+            std::vector<uint64_t> out;
+            if (Read(bytes, list, records))
+                for (const Program& shader : list) out.push_back(shader.name);
+            return out;
+        }
     };
 }
 
@@ -280,7 +303,66 @@ int main()
             own |= shader.name == spriteName;
             with |= shader.name == withParameter;
         }
-        Check(own && with, "the program as the title loads it stays in the cache: every draw looks it up first");
+        Check(!own && with, "the program under the old name is not written: no record names it");
+    }
+
+    // The shaders only the superseded records named leave the file; the
+    // ones a remaining record names stay, whatever name it has them under.
+    {
+        // The old name's own vertex program, used by nothing else, and the
+        // warm-up's: a shader made before any pipeline exists, with no
+        // record, under no superseded name.
+        const std::vector<uint32_t> oldVertexCode{ 7, 8 }, warmCode{ 40, 41, 42 };
+        const uint64_t oldVertex = Hash(oldVertexCode), warm = Hash(warmCode);
+        Run before2;
+        before2.paramGen = false;
+        before2.Make(vertex, false, vertexCode);
+        before2.Make(oldVertex, false, oldVertexCode);
+        before2.Make(warm, false, warmCode);
+        before2.Draw(vertex, sprite, kTemporary, 1);
+        before2.Draw(oldVertex, sprite, kTemporary, 2);
+        before2.Draw(vertex, plain, kNotAsked, 1);
+        const std::vector<uint8_t> cache = before2.Save();
+        Check(Run::Names(cache).size() == 5 && Run::Names(cache)[0] == vertex,
+              "a cache as before the parameter holds every shader: the old program, the plain one, three vertex programs: five");
+
+        Run now;
+        Check(now.Load(cache), "the cache with the old program's own vertex program loads");
+        now.Draw(vertex, sprite, kTemporary, 1);
+        now.Draw(vertex, plain, kNotAsked, 1);
+        const std::vector<uint8_t> after = now.Save();
+        const std::vector<uint64_t> names = Run::Names(after);
+        const auto has = [&names](uint64_t name) { return std::find(names.begin(), names.end(), name) != names.end(); };
+        Check(!has(spriteName) && !has(oldVertex),
+              "after the save the old program and the vertex program only its records used are not in the file");
+        Check(has(withParameter) && has(vertex) && has(warm) && has(plainName),
+              "the new program, the vertex program a remaining record names, the warm-up's shader and the other title program stay");
+        Check(names.size() == 4, "and nothing else: four shaders of five");
+        {
+            std::vector<Program> list;
+            std::vector<Recorded> records;
+            Check(Read(after, list, records) && list.size() == 4 && records.size() == 2,
+                  "the header counts what is written: four shaders, two records");
+        }
+        Run next;
+        Check(next.Load(after) && next.shaders.size() == 4 && !next.Has(spriteName) && !next.Has(oldVertex),
+              "the next load lists those four and no more");
+        next.Draw(vertex, sprite, kTemporary, 1);
+        next.Draw(vertex, plain, kNotAsked, 1);
+        next.Draw(vertex, sprite, kTemporary, 1, false);
+        Check(next.Save() == after, "and, the program looked up again at its draw, writes the same bytes");
+
+        // The vertex program named under two names: one superseded, one not.
+        Run shared;
+        shared.paramGen = false;
+        shared.Make(vertex, false, vertexCode);
+        shared.Draw(vertex, sprite, kTemporary, 1);
+        shared.Draw(vertex, plain, kNotAsked, 1);
+        Run shared2;
+        Check(shared2.Load(shared.Save()), "a cache whose vertex program serves both a superseded and a kept record loads");
+        shared2.Draw(vertex, sprite, kTemporary, 1);
+        const std::vector<uint64_t> kept = Run::Names(shared2.Save());
+        Check(std::find(kept.begin(), kept.end(), vertex) != kept.end(), "that vertex program is written");
     }
 
     // The second start: only what is drawn, and the same bytes written again.
@@ -377,7 +459,7 @@ int main()
             list[i].pixelShader = i % 2 ? 7u : 100u + i;
             list[i].blendControl = i;
         }
-        vk::superseded::Names names;
+        vk::superseded::Names names, vertices;
         std::vector<Recorded> dropped;
         vk::superseded::Supersede(names, list, 7, dropped);
         Check(list.size() == 3 && list[0].blendControl == 0 && list[1].blendControl == 2 && list[2].blendControl == 4 &&
@@ -389,10 +471,10 @@ int main()
         wanted[1].pixelShader = wanted[3].pixelShader = 7;
         wanted[0].blendControl = 1;
         wanted[2].blendControl = 2;
-        Check(vk::superseded::Drop(names, wanted) == 2 && wanted.size() == 2 && wanted[0].blendControl == 1 &&
+        Check(vk::superseded::Drop(names, wanted, vertices) == 2 && wanted.size() == 2 && wanted[0].blendControl == 1 &&
                   wanted[1].blendControl == 2,
               "a list read from the cache is given without them, in its order");
-        Check(vk::superseded::Drop(vk::superseded::Names{}, wanted) == 0 && wanted.size() == 2,
+        Check(vk::superseded::Drop(vk::superseded::Names{}, wanted, vertices) == 0 && wanted.size() == 2,
               "no name superseded: the list is as it was");
     }
 

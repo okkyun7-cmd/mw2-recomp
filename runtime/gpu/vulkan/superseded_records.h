@@ -30,6 +30,22 @@
 // A title that never asks builds no such program, so nothing of its list is
 // touched, and neither is anything with the parameter switched off
 // (MW2_NO_PARAM_GEN=1), whose draws are the old names'.
+//
+// The shaders the superseded records named leave the cache file too
+// (Unwritten): the program under the old name (a draw looks it up first and
+// translates it again when it is not there, once a start, for the programs
+// it draws) and the vertex programs only those records used. A Black Ops III
+// phone's cache held 884 shaders for 492 pipelines after an update, 322 of
+// them such, and reading them was about 150 ms before the first frame of
+// every start. A shader a remaining record names stays, whatever name that
+// record has it under; so does every shader no superseded record concerns,
+// the warm-up's before any pipeline exists among them.
+//
+// What this does not make cheap: the pipelines built under the new names are
+// new to the driver. The new module is another module, so its cache has no
+// entry for them: after the update a Black Ops III multiplayer start built 333
+// pipelines under new names, 329 of them real compiles on Turnip, 28.7 s
+// added up over the worker threads (86 ms each, 358 ms the longest), once.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -55,15 +71,43 @@ namespace vk::superseded
         recorded.erase(kept, recorded.end());
     }
 
-    // A list read from the cache without the superseded records, the rest in
-    // their order; how many were left out.
+    // The vertex programs of records that left, to be written only if a
+    // remaining record names them (Unwritten).
     template <class Recorded>
-    size_t Drop(const Names& names, std::vector<Recorded>& wanted)
+    void NoteVertices(Names& vertices, const std::vector<Recorded>& dropped)
+    {
+        for (const Recorded& record : dropped) vertices.insert(record.vertexShader);
+    }
+
+    // A list read from the cache without the superseded records, the rest in
+    // their order; how many were left out, their vertex programs noted.
+    template <class Recorded>
+    size_t Drop(const Names& names, std::vector<Recorded>& wanted, Names& vertices)
     {
         if (names.empty()) return 0;
-        return size_t(std::erase_if(wanted, [&names](const Recorded& record) {
-            return names.contains(record.pixelShader);
+        return size_t(std::erase_if(wanted, [&](const Recorded& record) {
+            if (!names.contains(record.pixelShader)) return false;
+            vertices.insert(record.vertexShader);
+            return true;
         }));
+    }
+
+    // The shaders the cache is written without: the superseded programs and
+    // the vertex programs of the records that left, but not one that a record
+    // still in `recorded` names, as its vertex or its pixel program. Empty
+    // when nothing was superseded, so the file is as it always was.
+    template <class Recorded>
+    Names Unwritten(const Names& names, const Names& vertices, const std::vector<Recorded>& recorded)
+    {
+        Names out = names;
+        out.insert(vertices.begin(), vertices.end());
+        if (out.empty()) return out;
+        for (const Recorded& record : recorded)
+        {
+            out.erase(record.vertexShader);
+            out.erase(record.pixelShader);
+        }
+        return out;
     }
 
     // The record under the name that took its place.

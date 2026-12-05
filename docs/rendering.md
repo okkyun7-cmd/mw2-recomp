@@ -1527,8 +1527,24 @@ builds no such program and loses no record, and with `MW2_NO_PARAM_GEN=1`
 nothing is dropped. So the first start after the parameter came still
 builds the old pipelines in its warm-up, and the new ones as they are drawn
 or as the warm-up reaches them; the next start builds only what is drawn.
+Those new pipelines are not cheap, because the driver's own cache does not
+help: the new program is another module to it. A Black Ops III multiplayer
+start after the update on Turnip built 333 pipelines under the new names, 329
+of them real compiles (4 out of the cache), 28.7 s added up over the worker
+threads (86 ms each, 358 ms the longest), once.
+
+The cache file also stopped holding what only the superseded records used
+(`Unwritten`): the program under the old name, which a draw looks up first
+and translates again at its first draw of a start when it is not in the
+file, and the vertex programs only those records named. A shader a remaining
+record names stays, under whichever name, and so does one no superseded
+record concerns (a warm-up's shader before any pipeline exists). Without
+this the same phone's file held 884 shaders for 492 pipelines, 322 of them
+such, about 150 ms before the first frame of every start. A title that never
+asks writes the same bytes as before.
 `tests/superseded_records_test.cpp` has the rule; the renderer's use of it
-has not been run on a device.
+has been run on a device for the records, and not for the shaders'
+omission.
 
 ## Pipelines
 
