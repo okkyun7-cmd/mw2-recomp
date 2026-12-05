@@ -483,11 +483,13 @@ class MainActivity : AppCompatActivity() {
         driverBusy = true
         thread(name = "driver-auto", isDaemon = true) {
             var after: String? = null
+            var lost: DriverAuto.LostTold? = null
             var outcome: DriverAuto.Outcome? = null
             var rescue: DriverRescue.Offer? = null
             var unsupported = false
             try {
                 after = DriverAuto.afterRun(this, prefs)
+                lost = DriverAuto.afterLostDevice(this, prefs)
                 outcome = DriverAuto.run(this, prefs, allowMetered, force)
                 rescue = DriverRescue.offer(this, prefs)
                 // A phone the first-screen check told that no driver can run the game gets that screen, and not this pass's
@@ -506,14 +508,23 @@ class MainActivity : AppCompatActivity() {
                 waiting?.invoke()
                 val notice = prefs.driverNotice
                 if (notice.isNotEmpty()) prefs.driverNotice = ""
-                val message = listOfNotNull(notice.ifEmpty { null }, after, outcome?.message.takeIf { !unsupported }).distinct().joinToString("\n\n")
+                val told = lost
+                val message = listOfNotNull(notice.ifEmpty { null }, after, told?.message, outcome?.message.takeIf { !unsupported }).distinct().joinToString("\n\n")
                 if (message.isNotEmpty() && gateDialog?.isShowing != true) {
                     refresh()
-                    AlertDialog.Builder(this)
+                    val dialog = AlertDialog.Builder(this)
                         .setTitle(R.string.graphics_driver)
                         .setMessage(message)
                         .setPositiveButton(R.string.close, null)
+                        .also { builder -> if (told != null) builder.setNeutralButton(R.string.share_log, null) }
                         .show()
+                    if (told != null) {
+                        // Told: not again. Sharing leaves the message up; the report carries the driver's own error file.
+                        prefs.deviceLostTold = told.key
+                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                            LogShare.share(this, LogSummary.whole(this, safely("") { NativeBridge.nativeLogTail() }))
+                        }
+                    }
                 }
                 val wanted = outcome?.wantsDownload
                 if (wanted != null && wanted.id != driverAskedFor) {

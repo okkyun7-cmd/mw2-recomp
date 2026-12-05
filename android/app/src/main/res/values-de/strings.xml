@@ -810,4 +810,8 @@
     <string name="graphics_check_title">Dieses Handy kann das Spiel nicht ausführen</string>
     <string name="graphics_check_message">Keine Einstellung und kein anderer Grafiktreiber kann nachliefern, was der Renderer des Spiels hier braucht. Die Spiele brauchen einen Snapdragon 865 oder besser oder eine Mali-G57 oder neuer.\n\nGrafikchip: %1$s\nTreiber: %2$s\nFehlt: %3$s\n\nWenn du glaubst, dass das nicht stimmt, tippe auf „Trotzdem fortfahren“.</string>
     <string name="graphics_check_continue">Trotzdem fortfahren</string>
+    <string name="device_lost_message">Das Spiel wurde beendet, weil der Grafiktreiber den Grafikchip verloren hat: Der Treiber hat den Chip zurückgesetzt, während das Spiel zeichnete, und nichts, was danach an ihn geschickt wurde, konnte noch fertig werden.\n\nVerwendet wurde %1$s. Das ist nicht der eigene Treiber des Handys; ein anderer Treiber oder der des Handys selbst verhält sich vielleicht anders: Unter Einstellungen › Grafiktreiber stehen sie.</string>
+    <string name="device_lost_message_own">Das Spiel wurde beendet, weil der Grafiktreiber den Grafikchip verloren hat: Der Treiber hat den Chip zurückgesetzt, während das Spiel zeichnete, und nichts, was danach an ihn geschickt wurde, konnte noch fertig werden.\n\nVerwendet wurde der eigene Treiber des Handys.</string>
+    <string name="driver_status_lost">In einem Spiel auf diesem Handy den Grafikchip verloren</string>
+    <string name="driver_status_lost_times">In einem Spiel auf diesem Handy den Grafikchip verloren (×%1$d)</string>
 </resources>

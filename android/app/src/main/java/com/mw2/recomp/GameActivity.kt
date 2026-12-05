@@ -773,7 +773,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
             false,
             "driver: this run is on ${driver?.name ?: "the phone's own driver"} [$id], " +
                 (if (prefs.driverChoiceMade) "the player's choice" else "the app's choice") +
-                "; on this phone so far: ${prefs.driverVerdicts[id] ?: "untested"}",
+                "; on this phone so far: ${DeviceLost.record(prefs.driverVerdicts[id], prefs.driverLostDevices[id] ?: 0)}",
         )
         prefs.driverResults().forEach { NativeBridge.nativeLog(false, "driver: $it") }
         // A driver that has shown this game's picture on this phone is not watched again

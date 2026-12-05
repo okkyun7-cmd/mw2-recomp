@@ -811,4 +811,8 @@
     <string name="graphics_check_title">Questo telefono non può eseguire il gioco</string>
     <string name="graphics_check_message">Nessuna impostazione e nessun altro driver grafico può aggiungere ciò che il renderer del gioco richiede qui. I giochi richiedono uno Snapdragon 865 o superiore, oppure una Mali-G57 o più recente.\n\nChip grafico: %1$s\nDriver: %2$s\nManca: %3$s\n\nSe pensi che sia un errore, tocca Continua comunque.</string>
     <string name="graphics_check_continue">Continua comunque</string>
+    <string name="device_lost_message">Il gioco si è chiuso perché il driver grafico ha perso il chip grafico: il driver ha reimpostato il chip mentre il gioco disegnava, e nulla di ciò che gli è stato inviato dopo ha potuto completarsi.\n\nIl driver in uso era %1$s, che non è quello del telefono. Un altro driver, o quello del telefono, potrebbe comportarsi diversamente: in Impostazioni › Driver grafico trovi l’elenco.</string>
+    <string name="device_lost_message_own">Il gioco si è chiuso perché il driver grafico ha perso il chip grafico: il driver ha reimpostato il chip mentre il gioco disegnava, e nulla di ciò che gli è stato inviato dopo ha potuto completarsi.\n\nIl driver in uso era quello del telefono.</string>
+    <string name="driver_status_lost">Ha perso il chip grafico in una partita su questo telefono</string>
+    <string name="driver_status_lost_times">Ha perso il chip grafico in una partita su questo telefono (×%1$d)</string>
 </resources>

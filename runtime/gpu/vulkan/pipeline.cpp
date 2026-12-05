@@ -219,10 +219,21 @@ bool vk::pipeline::Failed(int vkResult, const char* where)
         static std::atomic<bool> reported{ false };
         if (!reported.exchange(true))
         {
-            LOGE("vulkan: the device was lost at %s -- the driver reset the GPU under this"
-                 " run (after a GPU page fault or a hang; `journalctl -k | grep amdgpu` has"
-                 " the fault), and nothing submitted from here on will finish. Ending the run.",
-                 where);
+            // What the reader can do about it is the host's: the kernel's log on a
+            // Linux desktop, a custom driver's own error file on a phone.
+#if defined(MW2_ANDROID)
+            const char* about = "the driver reset the graphics chip under this run (after a GPU fault or a hang);"
+                                " an imported driver may have written its own error file, which the app's shared"
+                                " log report carries (PanVK: panvk_errors.txt)";
+#elif defined(__linux__)
+            const char* about = "the driver reset the GPU under this run (after a GPU page fault or a hang;"
+                                " `journalctl -k | grep amdgpu` has the fault)";
+#else
+            const char* about = "the driver reset the GPU under this run (after a GPU fault or a hang)";
+#endif
+            LOGE("vulkan: the device was lost at %s -- %s, and nothing submitted from here on will"
+                 " finish. Ending the run.",
+                 where, about);
             if (auto handler = g_deviceLost.load()) handler("the Vulkan device was lost");
         }
     }

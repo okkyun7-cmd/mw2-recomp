@@ -48,6 +48,9 @@ void vk::renderer::StoodForPipelines(uint64_t& microseconds, uint64_t& times) { 
 #include "../../log.h"
 #include "../../report.h"
 #include "../../render_size.h"
+#ifdef MW2_ANDROID
+#include "../../android/android.h"
+#endif
 
 #include <algorithm>
 
@@ -171,6 +174,22 @@ static void RollbackInitialise()
     g.device = VK_NULL_HANDLE;
     g.physical = VK_NULL_HANDLE;
     g.queue = VK_NULL_HANDLE;
+}
+
+namespace
+{
+    // A lost device ends the run, the way closing the window does. On a phone
+    // the process is gone a moment later and the app finds the launcher in
+    // front with nothing said, so the run first leaves word of it that the
+    // launcher can read (android::driver::NoteDeviceLost).
+    void EndRunOnLostDevice(const char* why)
+    {
+#ifdef MW2_ANDROID
+        android::driver::NoteDeviceLost(vk::pipeline::DeviceName(),
+                                        vk::pipeline::DriverName() + " " + vk::pipeline::DriverVersion());
+#endif
+        crash::RequestExit(why);
+    }
 }
 
 bool vk::renderer::Initialise()
@@ -702,8 +721,7 @@ bool vk::renderer::Initialise()
     vk::pipeline::LogDeviceSummary();
     StartPreparing();
     PrewarmFromCache();
-    // A lost device ends the run, the way closing the window does.
-    vk::pipeline::OnDeviceLost(crash::RequestExit);
+    vk::pipeline::OnDeviceLost(EndRunOnLostDevice);
     vk::record::Start(MakeGatheredDraws);
     g.ready = true;
     return true;

@@ -903,4 +903,8 @@
     <string name="driver_rescue_use">Use recommended</string>
     <string name="driver_rescue_keep">Keep mine</string>
     <string name="notice_preparing_graphics">Preparing graphics for this level (first visit only)…</string>
+    <string name="device_lost_message">The game closed because the graphics driver lost the graphics chip: the driver reset the chip while the game was drawing, and nothing sent to it after that could finish.\n\nThe driver in use was %1$s, which is not the phone\'s own. Another driver, or the phone\'s own, may behave differently: Settings › Graphics driver lists them.</string>
+    <string name="device_lost_message_own">The game closed because the graphics driver lost the graphics chip: the driver reset the chip while the game was drawing, and nothing sent to it after that could finish.\n\nThe driver in use was the phone\'s own driver.</string>
+    <string name="driver_status_lost">Lost the graphics chip in a game on this phone</string>
+    <string name="driver_status_lost_times">Lost the graphics chip in a game on this phone (×%1$d)</string>
 </resources>

@@ -1,6 +1,6 @@
 // The graphics driver's variables a game folder's .env gives Turnip
-// (settings::LoadDriverVariables, runtime/settings.cpp): FD_, TU_, IR3_ and
-// MESA_ names only, quotes and blanks and comments dealt with, a variable the
+// (settings::LoadDriverVariables, runtime/settings.cpp): FD_, TU_, IR3_, MESA_
+// and a community PanVK's PANVK_, PAN_ and BIFROST_ names only, quotes and blanks and comments dealt with, a variable the
 // environment already has left alone, and none of the runtime's own MW2_
 // switches or any other variable (LD_PRELOAD) taken from the file.
 #include "settings.h"
@@ -50,13 +50,20 @@ int main()
                "IR3_SHADER_DEBUG=\n"                                // empty: not set
                "MESA_VK_ABORT_ON_DEVICE_LOSS=1\n"
                "MESA_lower=1\n"                                     // not a variable name
+               "PANVK_DEBUG=trace\n"                                // a PanVK build's
+               "PAN_MESA_DEBUG=sync\n"                              // Panfrost's
+               "BIFROST_DEBUG=\"nosched\"\n"                        // the Bifrost compiler's, quoted
+               "PANVKFOO=1\n"                                       // no underscore after PAN: not PAN_, not PANVK_
+               "PANIC=1\n"                                          // not a prefix of ours
+               "BIFROST=1\n"
                "LD_PRELOAD=/data/evil.so\n"                         // not a driver's
                "TU_AUTOTUNE_ALGO=bandwidth\n"                       // the environment has it
                "no equals sign\n"
                "=FD_NOTHING\n";
     }
     for (const char* name : { "MW2_FPS_LIMIT", "FD_DEV_FEATURES", "TU_DEBUG", "IR3_SHADER_DEBUG",
-                              "MESA_VK_ABORT_ON_DEVICE_LOSS", "MESA_lower", "LD_PRELOAD" })
+                              "MESA_VK_ABORT_ON_DEVICE_LOSS", "MESA_lower", "LD_PRELOAD",
+                              "PANVK_DEBUG", "PAN_MESA_DEBUG", "BIFROST_DEBUG", "PANVKFOO", "PANIC", "BIFROST" })
     {
 #ifdef _WIN32
         _putenv_s(name, "");
@@ -71,13 +78,24 @@ int main()
     Check(Get("FD_DEV_FEATURES") == "enable_tp_ubwc_flag_hint=1", "FD_DEV_FEATURES is the whole value after the first =, trimmed: " + Get("FD_DEV_FEATURES"));
     Check(Get("TU_DEBUG") == "noubwc,nolrz", "a quoted value is taken without its quotes: " + Get("TU_DEBUG"));
     Check(Get("MESA_VK_ABORT_ON_DEVICE_LOSS") == "1", "a MESA_ variable is taken");
+    Check(Get("PANVK_DEBUG") == "trace", "a PANVK_ variable is taken: " + Get("PANVK_DEBUG"));
+    Check(Get("PAN_MESA_DEBUG") == "sync", "a PAN_ variable is taken: " + Get("PAN_MESA_DEBUG"));
+    Check(Get("BIFROST_DEBUG") == "nosched", "a BIFROST_ variable is taken, quotes removed: " + Get("BIFROST_DEBUG"));
+    Check(Get("PANVKFOO") == "<unset>" && Get("PANIC") == "<unset>" && Get("BIFROST") == "<unset>",
+          "a name that only begins like a prefix is not taken");
     Check(Get("TU_AUTOTUNE_ALGO") == "prefer_sysmem", "a variable the environment has keeps its value: " + Get("TU_AUTOTUNE_ALGO"));
     Check(Get("MW2_FPS_LIMIT") != "30", "an MW2_ switch is not taken from this file");
     Check(Get("LD_PRELOAD") != "/data/evil.so", "LD_PRELOAD is not taken");
     Check(Get("MESA_lower") != "1", "a name that is not upper case is not taken");
     Check(std::string(Get("IR3_SHADER_DEBUG")).empty() || Get("IR3_SHADER_DEBUG") == "<unset>", "an empty value is not set");
-    Check(set == "FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1 TU_DEBUG=noubwc,nolrz MESA_VK_ABORT_ON_DEVICE_LOSS=1",
+    Check(set == "FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1 TU_DEBUG=noubwc,nolrz MESA_VK_ABORT_ON_DEVICE_LOSS=1 PANVK_DEBUG=trace PAN_MESA_DEBUG=sync BIFROST_DEBUG=nosched",
           "the log line names what was set, in file order: " + set);
+
+    // The one list the log's line of what the driver was opened with uses too.
+    for (const char* name : { "FD_X", "TU_X", "IR3_X", "MESA_X", "PANVK_X", "PAN_X", "BIFROST_X" })
+        Check(settings::IsDriverVariable(name), std::string(name) + " is a driver variable");
+    for (const char* name : { "PANVK", "PAN", "BIFROST", "PANIC_X", "MW2_PAN_X", "pan_x", "PAN_x" })
+        Check(!settings::IsDriverVariable(name), std::string(name) + " is not one");
 
     // No file: nothing set, nothing said.
     Check(settings::LoadDriverVariables(file.string() + ".missing").empty(), "a missing file sets nothing");

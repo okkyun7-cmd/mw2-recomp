@@ -811,4 +811,8 @@
     <string name="graphics_check_title">Ce téléphone ne peut pas faire tourner le jeu</string>
     <string name="graphics_check_message">Aucun réglage ni aucun autre pilote graphique ne peut ajouter ce dont le moteur de rendu du jeu a besoin ici. Les jeux demandent un Snapdragon 865 ou mieux, ou un Mali-G57 ou plus récent.\n\nPuce graphique : %1$s\nPilote : %2$s\nManquant : %3$s\n\nSi vous pensez que c\'est une erreur, appuyez sur Continuer quand même.</string>
     <string name="graphics_check_continue">Continuer quand même</string>
+    <string name="device_lost_message">Le jeu s’est fermé parce que le pilote graphique a perdu la puce graphique : le pilote l’a réinitialisée pendant que le jeu dessinait, et rien de ce qui lui a été envoyé ensuite n’a pu se terminer.\n\nLe pilote utilisé était %1$s, qui n’est pas celui du téléphone. Un autre pilote, ou celui du téléphone, peut se comporter autrement : Paramètres › Pilote graphique les liste.</string>
+    <string name="device_lost_message_own">Le jeu s’est fermé parce que le pilote graphique a perdu la puce graphique : le pilote l’a réinitialisée pendant que le jeu dessinait, et rien de ce qui lui a été envoyé ensuite n’a pu se terminer.\n\nLe pilote utilisé était celui du téléphone.</string>
+    <string name="driver_status_lost">A perdu la puce graphique dans une partie sur ce téléphone</string>
+    <string name="driver_status_lost_times">A perdu la puce graphique dans une partie sur ce téléphone (×%1$d)</string>
 </resources>

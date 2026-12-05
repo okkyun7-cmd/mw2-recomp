@@ -607,7 +607,7 @@ add_test(NAME unlock-raised COMMAND unlock-raised-test)
 # ---- the graphics driver's variables from a game folder's .env ---------------
 # settings::LoadDriverVariables (runtime/settings.cpp): the Android app's only
 # way to give Turnip an FD_DEV_FEATURES or a TU_DEBUG. FD_, TU_, IR3_ and MESA_
-# names only; the environment's own value wins; no MW2_ switch, no LD_PRELOAD.
+# names, and a community PanVK's PANVK_, PAN_ and BIFROST_; the environment's own value wins; no MW2_ switch, no LD_PRELOAD.
 add_executable(driver-variables-test
     "${CMAKE_CURRENT_SOURCE_DIR}/driver_variables_test.cpp"
     "${MW2_RUNTIME}/settings.cpp")

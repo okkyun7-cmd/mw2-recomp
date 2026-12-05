@@ -250,12 +250,18 @@ namespace android::driver
     void* Open(std::string& error);
     // What was opened, for the log and the app's "driver" line.
     const std::string& Description();
-    // The graphics driver's own variables (FD_*, TU_*, IR3_*, MESA_*) the
+    // The graphics driver's own variables (settings::kDriverVariablePrefixes) the
     // process held as Turnip was opened, "NAME=value NAME=value", or "".
     const std::string& Variables();
     // True when the chosen driver was asked for and did not load, so the app
     // can tell the player instead of silently running on the system's.
     bool CustomDriverFailed();
+    // The Vulkan device was lost and the run is about to end (the process exits
+    // a moment later, with code 0): writes device-lost.txt in the app's files
+    // folder, durably (pid, time, device, driver), for the launcher to tell the
+    // player of when it is back in front (DeviceLost.kt). `device` and `driver` are what the Vulkan
+    // device and driver call themselves.
+    void NoteDeviceLost(const std::string& device, const std::string& driver);
     // Whether the selected driver can run the renderer (gpu/vulkan/selftest.cpp):
     // the device made as a run makes it, one frame drawn off screen and
     // read back, and then a swapchain made on `window` (a window the caller

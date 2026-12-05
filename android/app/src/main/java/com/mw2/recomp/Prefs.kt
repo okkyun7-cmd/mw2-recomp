@@ -445,7 +445,9 @@ class Prefs(context: Context) {
      */
     fun driverResults(): List<String> =
         driverChecks.lineSequence().filter { it.isNotEmpty() }.map { "driver self-test $it" }.toList() +
-            driverVerdicts.map { "driver result ${it.key}: ${it.value}" }
+            (driverVerdicts.keys + driverLostDevices.keys).map { id ->
+                "driver result $id: ${DeviceLost.record(driverVerdicts[id], driverLostDevices[id] ?: 0)}"
+            }
 
     // ---- sound ------------------------------------------------------------
 
@@ -661,6 +663,7 @@ class Prefs(context: Context) {
      * What this phone has found out about each driver, by the catalog's name
      * for it or "dir:<folder>" for one the player imported: "ok" (the
      * self-test passed), "good" (a run showed a picture; a failure stays), or "fail: <why>".
+     * A game that lost the graphics chip is counted apart ([driverLostDevices]).
      * They are forgotten when the app, the catalog or the system changes
      * ([driverVerdictsKey]): what failed may not fail now, and what drew is
      * shown again.
@@ -672,6 +675,33 @@ class Prefs(context: Context) {
     fun noteDriverVerdict(id: String, verdict: String) {
         driverVerdicts = driverVerdicts + (id to verdict)
     }
+
+    /**
+     * How many games have lost the graphics chip on each driver (DeviceLost), by the names
+     * [driverVerdicts] uses; forgotten with them. A record kept beside the verdicts and not in
+     * them: what the verdict says ("good" for a driver that drew the game's picture) and what
+     * DriverGate does with it do not change.
+     */
+    var driverLostDevices: Map<String, Int>
+        get() = readMap(KEY_DRIVER_LOST_DEVICES).mapNotNull { (id, count) -> count.toIntOrNull()?.let { id to it } }.toMap()
+        set(value) = writeMap(KEY_DRIVER_LOST_DEVICES, value.mapValues { it.value.toString() })
+
+    /** One more lost device on [id]; returns how many that driver has lost on this phone. */
+    fun noteLostDevice(id: String): Int {
+        val count = (driverLostDevices[id] ?: 0) + 1
+        driverLostDevices = driverLostDevices + (id to count)
+        return count
+    }
+
+    /** The last lost-device run the launcher counted against its driver (DeviceLost.Marker.key; DriverAuto.afterLostDevice), or "". */
+    var deviceLostCounted: String
+        get() = store.getString(KEY_DEVICE_LOST_COUNTED, "") ?: ""
+        set(value) = store.edit().putString(KEY_DEVICE_LOST_COUNTED, value).commit().let { }
+
+    /** The last lost-device run the launcher has told the player of, or "". */
+    var deviceLostTold: String
+        get() = store.getString(KEY_DEVICE_LOST_TOLD, "") ?: ""
+        set(value) = store.edit().putString(KEY_DEVICE_LOST_TOLD, value).commit().let { }
 
     /** A run on [id] showed a picture in its first frames: "good", but never over a failure (DriverGate.afterFirstFrames). */
     fun noteDriverPicture(id: String) {
@@ -1201,6 +1231,9 @@ class Prefs(context: Context) {
         private const val KEY_DRIVER_PICKED = "driverPicked"
         private const val KEY_DRIVER_VERDICTS = "driverVerdicts"
         private const val KEY_DRIVER_FORMS = "driverForms"
+        private const val KEY_DRIVER_LOST_DEVICES = "driverLostDevices"
+        private const val KEY_DEVICE_LOST_COUNTED = "deviceLostCounted"
+        private const val KEY_DEVICE_LOST_TOLD = "deviceLostTold"
         private const val KEY_DRIVER_UNSETTLED = "driverUnsettled"
         private const val KEY_DRIVER_ACCEPTED = "driverAccepted"
         private const val KEY_DRIVER_VERDICTS_KEY = "driverVerdictsKey"
