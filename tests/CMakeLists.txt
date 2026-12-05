@@ -49,6 +49,16 @@ add_executable(durable-test
 target_include_directories(durable-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME durable COMMAND durable-test)
 
+# ---- the commit of a file written beside its place -------------------------
+# The shader cache is saved as "<cache>.tmp" renamed onto the cache. std::rename
+# fails on Windows when the cache is there, so a Windows run saved it once and
+# logged "failed to commit shader cache" at every save after (file_commit.h).
+# Written twice: the second content is what is read back.
+add_executable(file-commit-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/file_commit_test.cpp")
+target_include_directories(file-commit-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME file-commit COMMAND file-commit-test)
+
 # ---- achievements ----------------------------------------------------------
 # The SPA's reader on an XDBF made in the test and on damaged ones, the XEX
 # resource the SPA is found by, the unlock file (once only, on disk before the

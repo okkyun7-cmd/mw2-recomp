@@ -8,6 +8,7 @@
 #include "../internal.h"
 #include "../../diagnostics.h"
 #include "../../frame_rate.h"
+#include "../../file_commit.h"
 #include "../../log.h"
 #include "../../platform.h"
 #include "../../report.h"
@@ -1647,14 +1648,15 @@ namespace vk::renderer::detail
 
         if (writeOk)
         {
-            if (std::rename(tmpPath.c_str(), path) == 0)
+            std::error_code commitError;
+            if (file_commit::Replace(tmpPath, path, commitError))
             {
                 LOGI("renderer: wrote %zu shaders and %zu pipelines to %s",
                      shaders.size(), recorded.size(), path);
             }
             else
             {
-                LOGW("renderer: failed to commit shader cache to %s", path);
+                LOGW("renderer: failed to commit shader cache to %s (%s)", path, commitError.message().c_str());
                 std::remove(tmpPath.c_str());
             }
         }
