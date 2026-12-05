@@ -1192,10 +1192,14 @@ one line (`pacing: MW2_FPS_LIMIT 120 on a display at 120.00 Hz, a blank every
   yet shown are let go. Nothing waits behind the frame on screen. Call of
   Duty 4's limiter does not hold a limit: its `Com_Frame` keeps three clocks,
   one for every third frame, and each waits `1000 / com_maxfps` ms for its
-  own turn, so a limit of 45 let 136 frames a second through. There the
-  title's present returns no sooner than the limit's period after the one
-  before (`HoldToLimit`, `d3d_hooks.cpp`), `com_maxfps 0`: 45.0 a second,
-  set at the start or in the game's menu.
+  own turn, so a limit of 45 let 136 frames a second through. World at War's
+  and Black Ops' let 137 and 135 through on Windows (a limit of 45, Dome and
+  Operation 40, no window), and Black Ops III's is not reached while its
+  vsync dvar is on (docs/BO3-BRINGUP.md). In those four the title's present
+  returns no sooner than the limit's period after the one before
+  (`HoldToLimit`, `d3d_hooks.cpp`), `com_maxfps 0`: 45.0 a second, set at the
+  start or in the game's menu. Modern Warfare 2 and 3, Ghosts and Advanced
+  Warfare keep a limit of 45 themselves (44 to 46 a second on Windows).
 
 The guest's blank keeps its 60 Hz in both, and `VdQueryVideoMode` its 60:
 with `r_vsync 0` nothing times a frame by blanks. The simulation's speed does

@@ -25,8 +25,9 @@
 //   * a number under it: the title's limiter paces it, with that number as
 //     com_maxfps; 0 is no limit. The limiter counts whole milliseconds a
 //     frame, so the rate it keeps is 1000 over a whole number: 45 gives 45.5.
-//     Call of Duty 4's limiter does not hold a limit, and the runtime holds
-//     its presents to the limit's period instead (d3d_hooks.cpp): 45.0.
+//     Call of Duty 4's, World at War's, Black Ops' and Black Ops III's
+//     limiters do not hold a limit, and the runtime holds their presents to
+//     the limit's period instead (d3d_hooks.cpp): 45.0.
 //     The window shows the newest frame at each blank.
 #include <algorithm>
 #include <atomic>

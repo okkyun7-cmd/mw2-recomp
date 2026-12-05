@@ -30,7 +30,17 @@ namespace
     // so three frames pass in that time wherever in it they fall. A limit of
     // 45 let 136 a second through, which the display then paced: 119 on a
     // 120 Hz panel. The console never asks it for less than its blank's rate.
-#if defined(COD4_TITLE) || defined(T_DATA_VsyncDvar)
+    // World at War's and Black Ops' do not either (Windows, no window, a
+    // limit of 45 with the title's own com_maxfps 45: 137 a second in World
+    // at War's Dome match, 135 in Black Ops' Operation 40; the same figure as
+    // Call of Duty 4's). Black Ops III's is not reached at all while its
+    // vsync dvar is on (TitleVsync below). So the runtime holds the limit
+    // in Call of Duty 4, World at War (both executables), Black Ops (both)
+    // and Black Ops III (both). Modern Warfare 2, Modern Warfare 3, Ghosts
+    // and Advanced Warfare hold theirs themselves (44 to 46 a second under
+    // a limit of 45 on Windows, a limiter counting whole milliseconds keeps
+    // 45.5) and are not touched.
+#if defined(COD4_TITLE) || defined(WAW_TITLE) || defined(BO1_TITLE) || defined(T_DATA_VsyncDvar)
     constexpr bool kTitleLimits = false;
 #else
     constexpr bool kTitleLimits = true;
