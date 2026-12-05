@@ -1403,7 +1403,7 @@ screen is split: none up to `r_effectLimitMin` million, 3, all from
 `r_effectLimitMax`, 6), but only when
 `D3DDevice_GetCounter(D3DCOUNTER_FRAMESPERSECOND)` reads under 59. The title
 waits for that count (`T_D3D_QueryWait`), so it is never a late or an empty
-answer; what made smoke and light shafts blink was the counter, which is one
+answer; one thing that made smoke and light shafts blink was the counter, which is one
 over the time between two swaps and jittered around 59 here where the console
 reads 60 or 30. `runtime/effect_limit.cpp` gives the title the counter in
 whole blanks (`runtime/blank_locked_rate.h`); `MW2_TRACE_EFFECT_LIMIT=1` logs
@@ -1411,6 +1411,38 @@ each second's frames, how many read under 59 as measured and as given, in how
 many a share was asked for and elements were left out, and the most counted.
 Only these four executables call the counter; in the other titles the
 function has no caller outside D3D.
+
+### Not built: the pixel shader's generated parameter (the soft sprites' depth)
+
+The other thing, and the larger: World at War's soft sprites (pixel shader
+`0DA0E7FC183CE888`, the distant plumes and the haze) fade against the scene's
+depth. The program takes the pixel's own position from the register Xenos
+fills for it (`SQ_PROGRAM_CNTL` bit 18, the register in `SQ_CONTEXT_MISC`
+bits 8 to 15, here `r2`: x and y the pixel's window position in whole pixels
+with the facing and the point flag in their signs, z and w a point sprite's
+coordinates), strips the signs and fetches the depth's copy (`18650000`,
+24_8_FLOAT) there with unnormalised coordinates. The translator has no such
+parameter: a pixel program's low temporaries are the interpolators, and the
+vertex program writes the ones it does not export as zero. So every pixel of
+every such sprite reads the depth of the surface's first texel, its top left
+corner: with sky there the sprites are whole, and with anything nearer than
+a sprite there (a flag, a beam, a wall as the view turns) the sprite is gone
+from the whole frame. Standing still it never changes; walking it changes in
+single frames. Measured on Windows with a build that wrote the draws' data
+out: the plume's draw is issued every frame with the same vertices, indices
+and constants (`c255.x` 1e-8, `c4.x` 3.9375, `c5.x` 1/70), the depth is
+copied out whole every frame, and with `MW2_DEBUG_PS` showing the fetched
+depth the whole sprite flips between far and near with the frame. That the
+texel read is the first one follows from the translator, not from a
+measurement, and no build with the parameter has been run yet.
+
+What it needs: a pixel program built with the parameter in a given register
+(a name of its own, as `bindings::UntestedProgram` has), chosen at the draw
+from the two registers where the program reads that temporary; the position
+as `floor(gl_FragCoord.xy)` over the pass's scale and the drawn share of the
+scene (`ToDrawnScene`), which the draw's record has room for in the words
+before `kRecordNdc`; the facing in x's sign. The fetch's rounding sliver
+already puts a whole-pixel coordinate in its own texel.
 
 ## Pipelines
 
