@@ -185,7 +185,7 @@
     <string name="resolution">Scala di risoluzione: %1$d%%</string>
     <string name="resolution_hint">La percentuale dei pixel dello schermo con cui viene creata l\'immagine, che poi lo schermo ingrandisce. Dal 60 al 75% il risultato è vicino all\'immagine originale della console.</string>
     <string name="resolution_mali">Scala di risoluzione (scena 3D): %1$d%%</string>
-    <string name="resolution_hint_mali">Con questo chip grafico (un Mali) imposta la dimensione della scena 3D e non quella dell\'intera immagine: la larghezza massima con cui la scena viene disegnata. 100% è la scena intera, ridotta solo quando il chip grafico è in ritardo; i valori più bassi la fanno partire più piccola, fino al 35%. Menu e HUD restano nitidi. Richiede il riavvio del gioco.</string>
+    <string name="resolution_hint_mali">Con questo chip grafico (un Mali) imposta la dimensione della scena 3D e non quella dell\'intera immagine: la larghezza massima con cui la scena viene disegnata. Finché non sposti il cursore, la scena viene disegnata come prima: intera, ridotta solo quando il chip grafico è in ritardo. I valori più bassi la fanno partire più piccola, fino al 35%. Menu e HUD restano nitidi. Richiede il riavvio del gioco.</string>
     <string name="render_scale">Moltiplicatore di rendering: %1$dx</string>
     <string name="render_scale_hint">Disegna tutto due o tre volte più largo e alto rispetto alla console, per bordi più nitidi, con un carico sul chip grafico da due a quattro volte maggiore. Richiede il riavvio del gioco.</string>
     <string name="scene">Risoluzione dinamica: %1$s</string>

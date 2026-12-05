@@ -38,10 +38,12 @@ nothing (On, the runtime's default), `MW2_SCENE_DYNAMIC=0` with
 `MW2_SCENE=console` (Off) or `MW2_SCENE_SHARE=70` (Always smaller). The
 resolution scale is the size of the app's surface, which no switch names,
 except on a Mali (the app reads the chip's name), where the swapchain ignores
-the surface's size and the scale is the 3D scene's share instead: at 100% the
-switches above, below it `MW2_SCENE_CEILING=<scale>` for On, `MW2_SCENE=console`
-with `MW2_SCENE_SHARE=<scale>` for Off, and `MW2_SCENE_SHARE=<the smaller of 70
-and the scale>` for Always smaller
+the surface's size and the scale is the 3D scene's share instead, once the
+player has set it (a fresh install, and an update that has nothing stored or
+the old 70% default stored, count as 100%): at 100% the switches above, below
+it `MW2_SCENE_CEILING=<scale>` for On, `MW2_SCENE=console` with
+`MW2_SCENE_SHARE=<scale>` for Off, and `MW2_SCENE_SHARE=<the smaller of 70 and
+the scale>` for Always smaller
 ([android.md](android.md#resolution-scale-on-a-mali-it-sizes-the-3d-scene)).
 
 Switches marked **R** are read by every build. The rest are diagnostic: a build

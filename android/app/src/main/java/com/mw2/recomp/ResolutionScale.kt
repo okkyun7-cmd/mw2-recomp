@@ -24,6 +24,10 @@ import androidx.annotation.StringRes
  *   the value: 45% is the 50% step.
  * - "Always smaller" is its 70% or this value if that is smaller; "whole"
  *   (never drawn smaller by the load) is held at this value.
+ * - A player who never moved the slider has no value on a Mali: a fresh
+ *   install, and an update with nothing stored or with the old default
+ *   stored, run as a Mali did before (100%); only a value the player set
+ *   caps the scene ([effective], Prefs.sceneResolution).
  *
  * Nothing Android in the rules, so they are checked without a phone
  * (ResolutionScaleTest).
@@ -32,6 +36,30 @@ object ResolutionScale {
     /** The slider's ends in percent. */
     const val LOWEST = 35
     const val WHOLE = 100
+
+    /** What a fresh install and Automatic have (Prefs.resolutionScale): not a choice of the player's. */
+    const val DEFAULT = 70
+
+    /**
+     * Whether the stored resolution is one the player set himself. [mark] is
+     * what Prefs writes from its setter on (the slider, in Settings or in the
+     * game's menu), true, and a preset or Reset writes false; null where an
+     * older app stored the resolution and wrote no mark. Of those, nothing
+     * stored and the old default ([DEFAULT]) cannot be told from a player who
+     * chose 70%, and count as not set (the Mali ran as it did before); any
+     * other stored value can only have come from the slider, and counts as set.
+     */
+    fun setByPlayer(stored: Int?, mark: Boolean?): Boolean = mark ?: (stored != null && stored != DEFAULT)
+
+    /**
+     * The resolution the scene is sized by on a Mali: what the player set,
+     * and 100% for one who never moved the slider, so a fresh install and an
+     * update get the scene as a Mali ran before (whole, down to its floor
+     * under load) and only a value the player set caps it. [stored] is null
+     * where nothing is stored.
+     */
+    fun effective(stored: Int?, mark: Boolean?): Int =
+        if (setByPlayer(stored, mark)) (stored ?: DEFAULT).coerceIn(LOWEST, WHOLE) else WHOLE
 
     /** Whether [gpuText] (DeviceInfo.gpu) names an ARM chip, the runtime's vendor test for a Mali (0x13B5). */
     fun isMali(gpuText: String): Boolean = Gpu.parse(gpuText).vendor == Gpu.MALI
@@ -84,10 +112,12 @@ object ResolutionScale {
     fun afterRestart(mali: Boolean): Boolean = mali
 
     /** The line `graphics:` of the log, said where the scene is sized by it; null elsewhere. */
-    fun logLine(scene: Int, resolution: Int, mali: Boolean): String? {
+    fun logLine(scene: Int, shown: Int, effective: Int, mali: Boolean): String? {
         if (!mali) return null
-        val options = sceneOptions(scene, resolution, true)
-        return "resolution $resolution% sizes the 3D scene on this chip (a Mali): " +
+        val options = sceneOptions(scene, effective, true)
+        val said = if (shown == effective) "resolution $shown%"
+        else "resolution $shown% (not set by the player: counts as $effective%)"
+        return "$said sizes the 3D scene on this chip (a Mali): " +
             (options.joinToString(", ") { "${it.first}=${it.second}" }.ifEmpty { "whole, as before" })
     }
 }

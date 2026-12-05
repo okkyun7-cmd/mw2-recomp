@@ -102,21 +102,81 @@ class ResolutionScaleTest {
     }
 
     @Test
-    fun theDefaultPresetsOnAMaliCapTheSceneAt70AndBestLookingIsAsBefore() {
-        val automatic = GraphicsPresets.values(GraphicsPresets.AUTOMATIC)!!
+    fun aFreshInstallOnAMaliRunsAsAMaliDidBefore() {
+        // Nothing stored, no mark: the 70% the screen shows is the app's, not the player's.
+        assertFalse(ResolutionScale.setByPlayer(null, null))
+        assertEquals(100, ResolutionScale.effective(null, null))
+        for (preset in listOf(GraphicsPresets.AUTOMATIC, GraphicsPresets.BALANCED)) {
+            val values = GraphicsPresets.values(preset)!!
+            assertEquals(
+                "preset $preset untouched: no switch, the scene whole down to its floor",
+                emptyList<Pair<String, String>>(),
+                ResolutionScale.sceneOptions(values.scene, ResolutionScale.effective(null, null), mali = true),
+            )
+        }
+    }
+
+    @Test
+    fun anUpdateWithNoStoredValueRunsAsBefore() {
+        // An older app that never wrote the resolution (the getter's 0.7 default) and never wrote a mark.
+        assertEquals(100, ResolutionScale.effective(null, null))
+        assertEquals(
+            listOf("MW2_SCENE_SHARE" to "70"),
+            ResolutionScale.sceneOptions(GraphicsPresets.SCENE_SMALLER, ResolutionScale.effective(null, null), true),
+        )
+    }
+
+    @Test
+    fun anUpdateWithTheOldDefaultStoredRunsAsBefore() {
+        // A preset (or a player who chose 70%) wrote 0.70 under an older app: the two cannot be told apart, and count
+        // as the app's, so a Mali does as it did before.
+        assertFalse(ResolutionScale.setByPlayer(ResolutionScale.DEFAULT, null))
+        assertEquals(100, ResolutionScale.effective(ResolutionScale.DEFAULT, null))
+        // A stored value that is not the default can only have come from the slider (or Best looking's 100): the
+        // player's, and it caps the scene.
+        assertTrue(ResolutionScale.setByPlayer(35, null))
+        assertEquals(35, ResolutionScale.effective(35, null))
+        assertEquals(58, ResolutionScale.effective(58, null))
+        assertEquals(100, ResolutionScale.effective(100, null))
+    }
+
+    @Test
+    fun aValueThePlayerSetCapsTheScene() {
+        // From now on the slider writes a mark: 70% chosen on purpose is 70%.
+        assertTrue(ResolutionScale.setByPlayer(70, true))
+        assertEquals(70, ResolutionScale.effective(70, true))
         assertEquals(
             listOf("MW2_SCENE_CEILING" to "70"),
-            ResolutionScale.sceneOptions(automatic.scene, automatic.resolution, mali = true),
+            ResolutionScale.sceneOptions(GraphicsPresets.SCENE_FOLLOWS, ResolutionScale.effective(70, true), mali = true),
         )
+        assertEquals(42, ResolutionScale.effective(42, true))
+        assertEquals("below the slider's end", 35, ResolutionScale.effective(10, true))
+        assertEquals(100, ResolutionScale.effective(100, true))
+    }
+
+    @Test
+    fun aPresetAndResetAreNotThePlayersValue() {
+        // A preset or Reset to automatic writes its own resolution with the mark false.
+        for (preset in listOf(
+            GraphicsPresets.AUTOMATIC, GraphicsPresets.BATTERY, GraphicsPresets.BALANCED, GraphicsPresets.BEST,
+            GraphicsPresets.LOWEST,
+        )) {
+            val values = GraphicsPresets.values(preset)!!
+            assertEquals(
+                "preset $preset as before",
+                ResolutionScale.sceneOptions(values.scene, 100, mali = true),
+                ResolutionScale.sceneOptions(values.scene, ResolutionScale.effective(values.resolution, false), true),
+            )
+            assertEquals(100, ResolutionScale.effective(values.resolution, false))
+        }
+        // Best looking and Battery saver's options are what they were before this change, whole and 70%.
         val best = GraphicsPresets.values(GraphicsPresets.BEST)!!
-        assertEquals(
-            before(best.scene), ResolutionScale.sceneOptions(best.scene, best.resolution, mali = true),
-        )
+        assertEquals(before(best.scene), ResolutionScale.sceneOptions(best.scene, ResolutionScale.effective(100, false), true))
         val battery = GraphicsPresets.values(GraphicsPresets.BATTERY)!!
         assertEquals(
-            "Battery saver's 70% is the 70% it always gave",
-            before(battery.scene), ResolutionScale.sceneOptions(battery.scene, battery.resolution, mali = true),
+            before(battery.scene), ResolutionScale.sceneOptions(battery.scene, ResolutionScale.effective(70, false), true),
         )
+        assertEquals("the default is the constant the presets use", GraphicsPresets.values(GraphicsPresets.AUTOMATIC)!!.resolution, ResolutionScale.DEFAULT)
     }
 
     @Test
@@ -139,14 +199,19 @@ class ResolutionScaleTest {
 
     @Test
     fun theLogLineIsForAMaliAndNamesTheSwitch() {
-        assertNull(ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 50, mali = false))
+        assertNull(ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 50, 50, mali = false))
         assertEquals(
             "resolution 50% sizes the 3D scene on this chip (a Mali): MW2_SCENE_CEILING=50",
-            ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 50, mali = true),
+            ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 50, 50, mali = true),
         )
         assertEquals(
             "resolution 100% sizes the 3D scene on this chip (a Mali): whole, as before",
-            ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 100, mali = true),
+            ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 100, 100, mali = true),
+        )
+        assertEquals(
+            "the untouched default says it is not the player's",
+            "resolution 70% (not set by the player: counts as 100%) sizes the 3D scene on this chip (a Mali): whole, as before",
+            ResolutionScale.logLine(GraphicsPresets.SCENE_FOLLOWS, 70, 100, mali = true),
         )
     }
 

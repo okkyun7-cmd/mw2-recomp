@@ -185,7 +185,7 @@
     <string name="resolution">Auflösungsskalierung: %1$d%%</string>
     <string name="resolution_hint">Der Anteil der Bildschirmpixel, in dem das Bild berechnet wird; der Bildschirm vergrößert es. 60 bis 75% ist nah am Bild der Konsole.</string>
     <string name="resolution_mali">Auflösungsskalierung (3D-Szene): %1$d%%</string>
-    <string name="resolution_hint_mali">Bei diesem Grafikchip (einer Mali) bestimmt dieser Wert die Größe der 3D-Szene und nicht die des ganzen Bildes: die größte Breite, in der die Szene gezeichnet wird. 100% ist die ganze Szene, die nur kleiner wird, solange der Grafikchip nicht hinterherkommt; niedrigere Werte starten sie kleiner, bis hinunter zu 35%. Menüs und HUD bleiben scharf. Erfordert einen Neustart des Spiels.</string>
+    <string name="resolution_hint_mali">Bei diesem Grafikchip (einer Mali) bestimmt dieser Wert die Größe der 3D-Szene und nicht die des ganzen Bildes: die größte Breite, in der die Szene gezeichnet wird. Solange du den Regler nicht bewegst, wird die Szene wie bisher gezeichnet: ganz, und nur kleiner, solange der Grafikchip nicht hinterherkommt. Niedrigere Werte starten sie kleiner, bis hinunter zu 35%. Menüs und HUD bleiben scharf. Erfordert einen Neustart des Spiels.</string>
     <string name="render_scale">Render-Multiplikator: %1$dx</string>
     <string name="render_scale_hint">Zeichnet alles zwei- oder dreimal so breit und hoch wie die Konsole, für schärfere Kanten, bei zwei- bis vierfacher Arbeit für den Grafikchip. Erfordert einen Neustart des Spiels.</string>
     <string name="scene">Dynamische Auflösung: %1$s</string>

@@ -185,7 +185,7 @@
     <string name="resolution">Skala rozdzielczości: %1$d%%</string>
     <string name="resolution_hint">Część pikseli ekranu, w jakiej powstaje obraz. Ekran go potem powiększa. Ustaw 60–75% i uzyskasz obraz zbliżony do tego z konsoli.</string>
     <string name="resolution_mali">Skala rozdzielczości (scena 3D): %1$d%%</string>
-    <string name="resolution_hint_mali">Przy tym układzie graficznym (Mali) ustawia to rozmiar sceny 3D, a nie całego obrazu: największą szerokość, w jakiej rysowana jest scena. 100% to cała scena, zmniejszana tylko wtedy, gdy układ graficzny nie nadąża; niższe wartości zaczynają od mniejszej sceny, aż do 35%. Menu i HUD pozostają ostre. Wymaga ponownego uruchomienia gry.</string>
+    <string name="resolution_hint_mali">Przy tym układzie graficznym (Mali) ustawia to rozmiar sceny 3D, a nie całego obrazu: największą szerokość, w jakiej rysowana jest scena. Dopóki nie ruszysz suwaka, scena jest rysowana jak dawniej: w całości, a mniejsza tylko wtedy, gdy układ graficzny nie nadąża. Niższe wartości zaczynają od mniejszej sceny, aż do 35%. Menu i HUD pozostają ostre. Wymaga ponownego uruchomienia gry.</string>
     <string name="render_scale">Mnożnik renderowania: %1$dx</string>
     <string name="render_scale_hint">Renderuje wszystko w dwu- lub trzykrotnie większej szerokości i wysokości niż konsola, co daje ostrzejsze krawędzie, ale wymaga od układu graficznego dwa do czterech razy więcej pracy. Wymaga ponownego uruchomienia gry.</string>
     <string name="scene">Dynamiczna rozdzielczość: %1$s</string>

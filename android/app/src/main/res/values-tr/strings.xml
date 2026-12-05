@@ -185,7 +185,7 @@
     <string name="resolution">Çözünürlük ölçeği: %%%1$d</string>
     <string name="resolution_hint">Görüntünün, ekran piksellerinin ne kadarıyla oluşturulduğu; ekran onu büyütür. Bu değer 60 ile 75% iken görüntü konsolun kendi görüntüsüne yakındır.</string>
     <string name="resolution_mali">Çözünürlük ölçeği (3D sahne): %%%1$d</string>
-    <string name="resolution_hint_mali">Bu grafik çipinde (Mali) bu ayar, görüntünün tamamını değil 3D sahnenin boyutunu belirler: sahnenin çizildiği en büyük genişlik. 100% sahnenin tamamıdır ve yalnızca grafik çipi geciktiğinde küçülür; daha düşük değerler sahneyi daha küçük başlatır, en düşük 35%. Menüler ve HUD net kalır. Oyunun yeniden başlatılması gerekir.</string>
+    <string name="resolution_hint_mali">Bu grafik çipinde (Mali) bu ayar, görüntünün tamamını değil 3D sahnenin boyutunu belirler: sahnenin çizildiği en büyük genişlik. Kaydırıcıyı oynatmadığın sürece sahne eskisi gibi çizilir: tam boyutta, yalnızca grafik çipi geciktiğinde küçülerek. Daha düşük değerler sahneyi daha küçük başlatır, en düşük 35%. Menüler ve HUD net kalır. Oyunun yeniden başlatılması gerekir.</string>
     <string name="render_scale">Render çarpanı: %1$dx</string>
     <string name="render_scale_hint">Her şeyi konsoldakinden iki ya da üç kat daha geniş ve uzun çizer; kenarlar daha keskin olur ama grafik çipinin yükü iki ila dört katına çıkar. Oyunun yeniden başlatılması gerekir.</string>
     <string name="scene">Dinamik çözünürlük: %1$s</string>

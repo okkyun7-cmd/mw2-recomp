@@ -185,7 +185,7 @@
     <string name="resolution">Skala resolusi: %1$d%%</string>
     <string name="resolution_hint">Persentase piksel layar yang dipakai untuk membuat gambar; layar lalu memperbesarnya. 60 hingga 75% itu mendekati gambar asli konsol.</string>
     <string name="resolution_mali">Skala resolusi (adegan 3D): %1$d%%</string>
-    <string name="resolution_hint_mali">Pada chip grafis ini (Mali), pengaturan ini menentukan ukuran adegan 3D, bukan seluruh gambar: lebar terbesar yang dipakai untuk menggambar adegan. 100% adalah adegan penuh, yang hanya diperkecil saat chip grafis tertinggal; nilai yang lebih rendah membuatnya mulai lebih kecil, sampai 35%. Menu dan HUD tetap tajam. Game perlu dimulai ulang.</string>
+    <string name="resolution_hint_mali">Pada chip grafis ini (Mali), pengaturan ini menentukan ukuran adegan 3D, bukan seluruh gambar: lebar terbesar yang dipakai untuk menggambar adegan. Selama slider belum Anda geser, adegan digambar seperti sebelumnya: penuh, dan diperkecil hanya saat chip grafis tertinggal. Nilai yang lebih rendah membuatnya mulai lebih kecil, sampai 35%. Menu dan HUD tetap tajam. Game perlu dimulai ulang.</string>
     <string name="render_scale">Pengali render: %1$dx</string>
     <string name="render_scale_hint">Menggambar semuanya dua atau tiga kali lebih lebar dan tinggi daripada konsol, untuk tepi yang lebih tajam, dengan beban chip grafis dua hingga empat kali lipat. Game perlu dimulai ulang.</string>
     <string name="scene">Resolusi dinamis: %1$s</string>

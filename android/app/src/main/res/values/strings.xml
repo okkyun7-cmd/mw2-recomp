@@ -213,7 +213,7 @@
     <string name="resolution">Resolution scale: %1$d%%</string>
     <string name="resolution_hint">The share of the screen\'s pixels the picture is made at; the screen enlarges it. 60 to 75% is close to the console\'s own picture.</string>
     <string name="resolution_mali">Resolution scale (3D scene): %1$d%%</string>
-    <string name="resolution_hint_mali">On this graphics chip (a Mali) this sizes the 3D scene and not the whole picture: the most of its width the scene is drawn at. 100% is the whole scene, made smaller only while the graphics chip is late; lower values start it smaller, down to 35%. The menus and the HUD stay sharp. Needs the game restarted.</string>
+    <string name="resolution_hint_mali">On this graphics chip (a Mali) this sizes the 3D scene and not the whole picture: the most of its width the scene is drawn at. Until you move the slider the scene is drawn as before: whole, smaller only while the graphics chip is late. Lower values start it smaller, down to 35%. The menus and the HUD stay sharp. Needs the game restarted.</string>
     <string name="render_scale">Render multiplier: %1$dx</string>
     <string name="render_scale_hint">Draws everything two or three times wider and taller than the console did, for sharper edges, at two to four times the graphics chip\'s work. Needs the game restarted.</string>
     <string name="scene">Dynamic resolution: %1$s</string>

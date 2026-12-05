@@ -1394,8 +1394,9 @@ class GameActivity : AppCompatActivity(), NativeListener {
         // The 3D scene: left to the runtime it follows the load; whole, it
         // is the console's on every chip; smaller, one fixed share of it. On
         // a Mali the Resolution scale is its size (ResolutionScale).
-        val resolution = (prefs.resolutionScale * 100f).roundToInt()
-        ResolutionScale.logLine(prefs.scene, resolution, onMali)?.let { NativeBridge.nativeLog(false, "graphics: $it") }
+        val resolution = prefs.sceneResolution
+        ResolutionScale.logLine(prefs.scene, (prefs.resolutionScale * 100f).roundToInt(), resolution, onMali)
+            ?.let { NativeBridge.nativeLog(false, "graphics: $it") }
         for ((name, value) in ResolutionScale.sceneOptions(prefs.scene, resolution, onMali)) {
             NativeBridge.nativeSetOption(name, value)
         }

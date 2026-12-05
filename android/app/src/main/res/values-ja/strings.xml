@@ -185,7 +185,7 @@
     <string name="resolution">解像度スケール: %1$d%%</string>
     <string name="resolution_hint">画面のピクセル数に対する描画解像度の割合です。描画した映像は画面に合わせて拡大されます。目安は60～75% ideal（本体に近い画質）です。</string>
     <string name="resolution_mali">解像度スケール（3Dシーン）: %1$d%%</string>
-    <string name="resolution_hint_mali">このGPU（Mali）では、画面全体ではなく3Dシーンの大きさが決まります。シーンを描画する横幅の上限です。100%はシーン全体の大きさで、GPUが追いつかないときだけ小さくなります。値を下げると最初から小さく描画され、最小は35%です。メニューとHUDは鮮明なままです。ゲームの再起動が必要です。</string>
+    <string name="resolution_hint_mali">このGPU（Mali）では、画面全体ではなく3Dシーンの大きさが決まります。シーンを描画する横幅の上限です。スライダーを動かすまでは、これまでどおり、シーン全体の大きさで、GPUが追いつかないときだけ小さくなります。値を下げると最初から小さく描画され、最小は35%です。メニューとHUDは鮮明なままです。ゲームの再起動が必要です。</string>
     <string name="render_scale">レンダー倍率: %1$dx</string>
     <string name="render_scale_hint">本体の縦横2～3倍の解像度ですべてを描画し、輪郭をよりシャープにします。GPUの負荷は2～4倍になります。ゲームの再起動が必要です。</string>
     <string name="scene">動的解像度: %1$s</string>

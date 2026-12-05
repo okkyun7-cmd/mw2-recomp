@@ -185,7 +185,7 @@
     <string name="resolution">Escala de resolução: %1$d%%</string>
     <string name="resolution_hint">A parte dos pixels da tela em que a imagem é gerada; a tela a amplia. Com 60 a 75% isso fica próximo da imagem original do console.</string>
     <string name="resolution_mali">Escala de resolução (cena 3D): %1$d%%</string>
-    <string name="resolution_hint_mali">Neste chip gráfico (um Mali), isto define o tamanho da cena 3D e não o da imagem toda: a maior largura com que a cena é desenhada. 100% é a cena inteira, que só diminui enquanto o chip gráfico atrasa; valores menores fazem a cena começar menor, até 35%. Os menus e o HUD continuam nítidos. É preciso reiniciar o jogo.</string>
+    <string name="resolution_hint_mali">Neste chip gráfico (um Mali), isto define o tamanho da cena 3D e não o da imagem toda: a maior largura com que a cena é desenhada. Enquanto você não mexer no controle deslizante, a cena é desenhada como antes: inteira, e menor só enquanto o chip gráfico atrasa. Valores menores fazem a cena começar menor, até 35%. Os menus e o HUD continuam nítidos. É preciso reiniciar o jogo.</string>
     <string name="render_scale">Multiplicador de renderização: %1$dx</string>
     <string name="render_scale_hint">Desenha tudo duas ou três vezes mais largo e mais alto que o console, para bordas mais nítidas, com duas a quatro vezes mais trabalho para o chip gráfico. É preciso reiniciar o jogo.</string>
     <string name="scene">Resolução dinâmica: %1$s</string>

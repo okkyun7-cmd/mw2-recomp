@@ -83,7 +83,25 @@ class Prefs(context: Context) {
      */
     var resolutionScale: Float
         get() = store.getFloat(KEY_RESOLUTION, 0f).let { if (it <= 0f) 0.7f else it }
-        set(value) = custom().putFloat(KEY_RESOLUTION, value.coerceIn(0.35f, 1.0f)).apply()
+        set(value) = custom().putFloat(KEY_RESOLUTION, value.coerceIn(0.35f, 1.0f)).putBoolean(KEY_RESOLUTION_SET, true).apply()
+
+    /** Whether the resolution is one the player set himself, as far as the stored settings say (ResolutionScale.setByPlayer). */
+    private val resolutionSetByPlayer: Boolean
+        get() = ResolutionScale.setByPlayer(storedResolution, storedMark)
+
+    private val storedResolution: Int?
+        get() = store.getFloat(KEY_RESOLUTION, 0f).takeIf { it > 0f }?.let { Math.round(it * 100f) }
+
+    private val storedMark: Boolean?
+        get() = if (store.contains(KEY_RESOLUTION_SET)) store.getBoolean(KEY_RESOLUTION_SET, false) else null
+
+    /**
+     * The resolution the scene is sized by on a Mali: what the player set, and 100% (the scene as a Mali ran
+     * before) for one who never moved the slider -- a fresh install, an update with nothing stored or with the old
+     * default stored (ResolutionScale.effective).
+     */
+    val sceneResolution: Int
+        get() = ResolutionScale.effective(storedResolution, storedMark)
 
     /**
      * Internal Vulkan render scale multiplier (MW2_SCALE):
@@ -326,9 +344,16 @@ class Prefs(context: Context) {
                     own.resolution, own.fpsLimit, own.sunShadows, own.renderScale, own.scene,
                     if (own.depthOfField) 1 else 0,
                 ).joinToString(","),
-            )
+            ).putBoolean(KEY_CUSTOM_RESOLUTION_SET, resolutionSetByPlayer)
         }
-        (if (preset == GraphicsPresets.CUSTOM) keptCustom() else GraphicsPresets.values(preset))?.let { put(edit, it) }
+        val values = if (preset == GraphicsPresets.CUSTOM) keptCustom() else GraphicsPresets.values(preset)
+        if (values != null) {
+            // A preset's resolution is not the player's; what he had set by hand comes back as his.
+            val players = preset == GraphicsPresets.CUSTOM && (
+                if (store.contains(KEY_CUSTOM_RESOLUTION_SET)) store.getBoolean(KEY_CUSTOM_RESOLUTION_SET, false)
+                else values.resolution != ResolutionScale.DEFAULT)
+            put(edit, values, players)
+        }
         edit.apply()
     }
 
@@ -349,8 +374,9 @@ class Prefs(context: Context) {
         return GraphicsPresets.Values(kept[0], kept[1], kept[2], kept[3], kept[4], kept.getOrElse(5) { 1 } != 0)
     }
 
-    private fun put(edit: SharedPreferences.Editor, values: GraphicsPresets.Values) {
+    private fun put(edit: SharedPreferences.Editor, values: GraphicsPresets.Values, resolutionIsPlayers: Boolean = false) {
         edit.putFloat(KEY_RESOLUTION, values.resolution / 100f)
+            .putBoolean(KEY_RESOLUTION_SET, resolutionIsPlayers)
             .putInt(KEY_SUN_SHADOWS, values.sunShadows)
             .putInt(KEY_RENDER_SCALE, values.renderScale)
             .putInt(KEY_SCENE, values.scene)
@@ -394,6 +420,7 @@ class Prefs(context: Context) {
      */
     fun resetGraphics() {
         val edit = store.edit().putInt(KEY_PRESET, GraphicsPresets.AUTOMATIC).remove(KEY_CUSTOM)
+            .remove(KEY_CUSTOM_RESOLUTION_SET)
         GraphicsPresets.values(GraphicsPresets.AUTOMATIC)?.let { put(edit, it) }
         for (title in Title.entries) edit.remove(KEY_CHIP_MS + title.name).remove(KEY_TWICE_FAILED + title.name)
         edit.putBoolean(KEY_DRIVER_CHOICE_MADE, false).putString(KEY_DRIVER_DIR, "").putString(KEY_DRIVER_LIB, "")
@@ -1148,12 +1175,16 @@ class Prefs(context: Context) {
         private const val KEY_SUN_SHADOWS = "sunShadows"
         private const val KEY_SMALL_GPU = "smallGpu"
         private const val KEY_RESOLUTION = "resolutionScale"
+        /** The player has set the resolution himself: written by its setter, cleared by a preset (ResolutionScale.effective). */
+        private const val KEY_RESOLUTION_SET = "resolutionScaleSet"
         private const val KEY_RENDER_SCALE = "renderScale"
         private const val KEY_SCENE = "scene"
         private const val KEY_DEPTH_OF_FIELD = "depthOfField"
         private const val KEY_PRESET = "graphicsPreset"
         /** The Advanced page's five settings as the player last set them by hand (choosePreset). */
         private const val KEY_CUSTOM = "graphicsCustom"
+        /** Whether the resolution kept with KEY_CUSTOM was the player's own (ResolutionScale.setByPlayer). */
+        private const val KEY_CUSTOM_RESOLUTION_SET = "graphicsCustomResolutionSet"
         /** With a title's name after it: what Best looking has measured of that title (settleBestLooking). */
         private const val KEY_CHIP_MS = "bestLookingChipMs."
         private const val KEY_TWICE_FAILED = "bestLookingTwiceFailed."
