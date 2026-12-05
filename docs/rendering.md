@@ -1406,7 +1406,11 @@ waits for that count (`T_D3D_QueryWait`), so it is never a late or an empty
 answer; one thing that made smoke and light shafts blink was the counter, which is one
 over the time between two swaps and jittered around 59 here where the console
 reads 60 or 30. `runtime/effect_limit.cpp` gives the title the counter in
-whole blanks (`runtime/blank_locked_rate.h`); `MW2_TRACE_EFFECT_LIMIT=1` logs
+whole blanks (`runtime/blank_locked_rate.h`): a frame up to a quarter of a
+blank late is still its blank's, and one is read a blank earlier than the
+frame before it only within a tenth, so that a run held to 45 frames a
+second, whose short frames come under the quarter, reads a steady 30 and
+not 60 and 30 in turn. `MW2_TRACE_EFFECT_LIMIT=1` logs
 each second's frames, how many read under 59 as measured and as given, in how
 many a share was asked for and elements were left out, and the most counted.
 Only these four executables call the counter; in the other titles the

@@ -55,6 +55,10 @@ namespace
     struct Second
     {
         uint32_t frames = 0, measuredUnder = 0, givenUnder = 0, asked = 0, leftOut = 0;
+        // How often "under 59?" was answered otherwise than in the frame
+        // before: as given, and as the quarter of a blank alone has it
+        // (blank_locked_rate.h, kEarlier).
+        uint32_t changes = 0, plainChanges = 0;
         float share = 0.0f;
         int32_t pixels = 0;
     };
@@ -63,6 +67,8 @@ namespace
         std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
         Second second;
         uint64_t frames = 0, measuredUnder = 0, givenUnder = 0, asked = 0, leftOut = 0;
+        uint64_t changes = 0, plainChanges = 0;
+        bool any = false, lastGiven = false, lastPlain = false;
     };
 
     bool Tracing()
@@ -72,7 +78,8 @@ namespace
     }
 
     // The last reading on this thread: the back end's, when the share is set.
-    thread_local double t_measured = 0.0, t_given = 0.0;
+    // `t_plain`: what the frame reads with no frame before it.
+    thread_local double t_measured = 0.0, t_given = 0.0, t_plain = 0.0;
 
     float GuestFloat(uint32_t address)
     {
@@ -87,6 +94,17 @@ namespace
         s.frames++;
         s.measuredUnder += t_measured < kKeeping60;
         s.givenUnder += t_given < kKeeping60;
+        {
+            const bool given = t_given < kKeeping60, plain = t_plain < kKeeping60;
+            if (trace.any)
+            {
+                s.changes += given != trace.lastGiven;
+                s.plainChanges += plain != trace.lastPlain;
+            }
+            trace.any = true;
+            trace.lastGiven = given;
+            trace.lastPlain = plain;
+        }
         s.asked += asked > 0.0;
         // A hundredth: an element in a hundred, and what a share once asked
         // for has fallen to after some twenty frames.
@@ -100,13 +118,17 @@ namespace
         trace.givenUnder += s.givenUnder;
         trace.asked += s.asked;
         trace.leftOut += s.leftOut;
+        trace.changes += s.changes;
+        trace.plainChanges += s.plainChanges;
         LOGI("effect-limit: %u frames, the counter under 59 in %u as measured and %u as given, a share asked for in %u,"
              " elements left out in %u (share at most %.3f), %.2f million counted at most;"
-             " so far %llu frames, %llu and %llu under 59, %llu asked, %llu with elements left out",
+             " so far %llu frames, %llu and %llu under 59, %llu asked, %llu with elements left out;"
+             " the answer changed %u times as given and %u by the quarter alone, so far %llu and %llu",
              s.frames, s.measuredUnder, s.givenUnder, s.asked, s.leftOut, s.share, s.pixels / 1e6,
              (unsigned long long)trace.frames, (unsigned long long)trace.measuredUnder,
              (unsigned long long)trace.givenUnder, (unsigned long long)trace.asked,
-             (unsigned long long)trace.leftOut);
+             (unsigned long long)trace.leftOut, s.changes, s.plainChanges,
+             (unsigned long long)trace.changes, (unsigned long long)trace.plainChanges);
         s = {};
         trace.since = now;
     }
@@ -118,7 +140,10 @@ GUEST_HOOK(T_D3D_GetCounter)
     GUEST_ORIG(T_D3D_GetCounter)(ctx, base);
     if (counter != kFramesPerSecond) return;
     t_measured = ctx.f1.f64;
-    if (!AsMeasured()) ctx.f1.f64 = double(float(blank_locked::Rate(t_measured)));
+    t_plain = blank_locked::Rate(t_measured);
+    // The frame before is this thread's last reading: the back end asks
+    // once a frame.
+    if (!AsMeasured()) ctx.f1.f64 = double(float(blank_locked::Rate(t_measured, t_given)));
     t_given = ctx.f1.f64;
 }
 

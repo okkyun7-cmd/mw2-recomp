@@ -29,13 +29,33 @@ namespace blank_locked
     // How far past a blank, in blanks, a frame may come and still be that
     // blank's.
     constexpr double kLate = 0.25;
+    // And how far where that reads it a blank earlier than the frame before
+    // it was read: a tenth. A run held to 45 frames a second (22.2 ms) has
+    // frames of 20.4 ms among its 24.1 ms ones, a wake-up's error apart as
+    // the frames of a steady 60 are, and by the quarter alone the short ones
+    // read 60 among the 30s: the title's "under 59?" answered no in one
+    // frame and yes in the next, which is what this header is there to stop.
+    // So 60 gives way to 30 over 20.83 ms and comes back at 18.33 ms and
+    // under: a run at 45 reads a steady 30, a steady 60 never leaves 60, and
+    // a frame that missed a blank costs that frame.
+    constexpr double kEarlier = 0.1;
+
+    // The blanks of a frame the counter read `rate` for: one for 60 and
+    // above, and where there was no frame.
+    inline double Blanks(double rate)
+    {
+        return rate > 0.0 && rate < kBlanksASecond ? std::round(kBlanksASecond / rate) : 1.0;
+    }
 
     // The frames a second the console's counter reads for a frame the title
-    // measured at `measured` a second.
-    inline double Rate(double measured)
+    // measured at `measured` a second, where it read `before` for the frame
+    // before it (0: there was none).
+    inline double Rate(double measured, double before = 0.0)
     {
         if (!(measured > 0.0) || measured >= kBlanksASecond) return measured;
-        const double blanks = std::ceil(kBlanksASecond / measured - kLate);
+        const double took = kBlanksASecond / measured;
+        double blanks = std::ceil(took - kLate);
+        if (blanks < Blanks(before)) blanks = std::ceil(took - kEarlier);
         return kBlanksASecond / (blanks < 1.0 ? 1.0 : blanks);
     }
 }
