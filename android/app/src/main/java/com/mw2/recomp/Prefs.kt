@@ -254,6 +254,15 @@ class Prefs(context: Context) {
         get() = FrameRates.steps(displayModes)
 
     /**
+     * The rates of the screen's modes, slowest first (MW2_DISPLAY_MODES): what
+     * the native surface's vote for a display rate is made of, so that it
+     * names the rate of the mode DisplayRate asks for and not the limit
+     * itself (a limit of 90 on a 60 and 120 Hz screen is 120).
+     */
+    val displayModeRates: List<Int>
+        get() = displayModes.map { Math.round(it) }.distinct().sorted()
+
+    /**
      * The sun's shadows (MW2_SHADOWS): 0 leaves the choice to the runtime,
      * which measures whether the frames have room for them
      * (runtime/adaptive.h), 1 is on and 2 off. The runtime's choice takes

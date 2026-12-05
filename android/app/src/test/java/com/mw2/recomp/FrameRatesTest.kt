@@ -42,6 +42,21 @@ class FrameRatesTest {
     }
 
     @Test
+    fun theModeALimitIsShownAtIsTheSlowestOneThatShowsItEvenlyElseTheSlowestFastEnough() {
+        assertEquals(120f, FrameRates.modeRate(thor, 90f))
+        assertEquals(120f, FrameRates.modeRate(thor, 120f))
+        assertEquals(60f, FrameRates.modeRate(thor, 60f))
+        assertEquals(60f, FrameRates.modeRate(thor, 45f))
+        assertEquals(60f, FrameRates.modeRate(thor, 30f))
+        assertEquals(60f, FrameRates.modeRate(k56, 45f))
+        assertEquals(90f, FrameRates.modeRate(listOf(60f, 90f, 120f), 90f))
+        // The panel's 118.4 is a 120, and the limit of 120 is shown at it.
+        assertEquals(118.4f, FrameRates.modeRate(listOf(60f, 118.4f), 120f))
+        // Faster than any mode: none.
+        assertEquals(null, FrameRates.modeRate(k56, 90f))
+    }
+
+    @Test
     fun theKernelsCountOfAMalisCores() {
         assertEquals(1, FrameRates.maliCores("Mali-G57 1 cores r0p1 0x9091\nmali0                  22950\n"))
         assertEquals(2, FrameRates.maliCores("Mali-G52 2 cores r1p0 0x7402"))

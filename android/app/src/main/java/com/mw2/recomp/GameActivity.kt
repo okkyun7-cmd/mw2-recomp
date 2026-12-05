@@ -1402,6 +1402,8 @@ class GameActivity : AppCompatActivity(), NativeListener {
         // to a slower one of the rates this screen shows evenly.
         NativeBridge.nativeSetOption("MW2_FPS_AUTO", if (prefs.fpsFollowsDevice) "1" else "")
         NativeBridge.nativeSetOption("MW2_FPS_STEPS", prefs.fpsSteps.joinToString(","))
+        // The rate of each mode, for the surface's vote (runtime/frame_rate.h ModeRate).
+        NativeBridge.nativeSetOption("MW2_DISPLAY_MODES", prefs.displayModeRates.joinToString(","))
         NativeBridge.nativeSetOption("MW2_SHARPEN", prefs.sharpening.toString())
         // Unset leaves the sun's shadows to the runtime's choice for the
         // chip and the title.
