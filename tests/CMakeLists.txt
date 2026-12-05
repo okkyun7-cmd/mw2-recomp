@@ -274,6 +274,19 @@ add_executable(untested-program-test
 target_include_directories(untested-program-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME untested-program COMMAND untested-program-test)
 
+# ---- a pixel program's generated parameter ---------------------------------
+# Where the title asks for it, a pixel program finds the pixel's place on the
+# title's surface and the primitive's kind in a temporary (World at War's
+# soft sprites fade against the depth there). Without it the module is what
+# it was; the name, the primitive's flags and the image's pixel to the
+# title's under a scale, for another target and for the scene drawn smaller.
+add_executable(param-gen-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/param_gen_test.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp")
+target_include_directories(param-gen-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME param-gen COMMAND param-gen-test)
+
 add_executable(relaxed-pixels-test
     "${CMAKE_CURRENT_SOURCE_DIR}/relaxed_pixels_test.cpp"
     "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"

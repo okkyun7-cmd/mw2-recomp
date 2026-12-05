@@ -340,6 +340,10 @@ namespace vk::renderer::detail
         // are not shaded. Off unless MW2_UNTESTED_PROGRAMS=1, a Mali
         // included (renderer.cpp).
         bool untestedPrograms = false;
+        // A pixel program drawn where the title asks for the generated
+        // parameter and reads its temporary is the one built with it
+        // (bindings::ParamGenProgram). On unless MW2_NO_PARAM_GEN=1.
+        bool paramGen = true;
         // A draw that writes no colour stays in the open instance where its
         // depth surface is that instance's (renderer_draw.cpp), by the key
         // of the colour surface open. A Mali's default;
@@ -1442,9 +1446,10 @@ namespace vk::renderer::detail
     // them, its stage's pipeline library. `readBack`: the slots a pixel
     // program undoes the console's gamma curve in; `untested`: without the
     // alpha test; `unclipped`: a vertex program with its depth clamped into
-    // the clip volume. Any thread.
+    // the clip volume; `paramGen`: the temporary a pixel program's generated
+    // parameter is in. Any thread.
     Shader BuildShader(shader::Type type, const uint32_t* code, size_t words, uint32_t readBack = 0,
-                       bool untested = false, bool unclipped = false);
+                       bool untested = false, bool unclipped = false, uint32_t paramGen = shader::kNoParamGen);
     // A shader compiled since the title loaded it, moved into `out`; waits for
     // one still compiling. False if it was never handed over.
     bool TakePrepared(uint64_t hash, Shader& out);

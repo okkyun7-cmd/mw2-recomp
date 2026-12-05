@@ -139,7 +139,9 @@ namespace vk::renderer::detail
     // from a draw of a program known to read such a copy (Shader::readBack),
     // or from the shader cache, which then tells the program as loaded. A
     // vertex program's is the microcode's, or that of the one built with its
-    // depth clamped (bindings::UnclippedProgram).
+    // depth clamped (bindings::UnclippedProgram). A pixel program's may also
+    // be that of the one built with the generated parameter in a temporary
+    // (bindings::ParamGenProgram), with or without the alpha test.
     const Shader* ShaderFor(shader::Type type, uint64_t hash, const uint32_t* code, size_t words)
     {
         if (!code || !words) return nullptr;
@@ -159,24 +161,32 @@ namespace vk::renderer::detail
         static const bool traced = diag::Flag("MW2_TRACE_SHADER_LOADS");
         if (traced)
             LOGI("shader drawn: %s %016llX", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash);
-        uint32_t readBack = 0;
+        uint32_t readBack = 0, paramGen = shader::kNoParamGen;
         bool untested = false;
         const uint64_t program = vk::renderer::ShaderHash(code, words);
         const bool unclipped = type == shader::Type::Vertex && hash == bindings::UnclippedProgram(program);
-        if (type != shader::Type::Pixel) readBack = 0;
-        else if (!bindings::ReadBackSlots(hash, program, readBack))
+        if (type == shader::Type::Pixel)
         {
-            // Not a name of the program with the alpha test: one without it
-            // (bindings::UntestedProgram), or of other microcode.
-            untested = bindings::ReadBackSlots(bindings::UntestedProgram(hash), program, readBack);
-            if (!untested) readBack = 0;
+            // A name of the program with the alpha test, or of the one
+            // without it (bindings::UntestedProgram).
+            const auto named = [&](uint64_t name) {
+                untested = !bindings::ReadBackSlots(name, program, readBack) &&
+                           bindings::ReadBackSlots(bindings::UntestedProgram(name), program, readBack);
+                return untested || bindings::ReadBackSlots(name, program, readBack);
+            };
+            bool known = named(hash);
+            // Or either of those with the generated parameter in a temporary.
+            for (uint32_t reg = 0; reg < 16 && !known; reg++)
+                if ((known = named(bindings::ParamGenProgram(hash, reg)))) paramGen = reg;
+            // Or of other microcode.
+            if (!known) { readBack = 0; untested = false; }
         }
         Shader entry;
-        if (readBack || untested || unclipped || !TakePrepared(hash, entry))
+        if (readBack || untested || unclipped || paramGen != shader::kNoParamGen || !TakePrepared(hash, entry))
         {
             stutters::Timed timed(stutters::kShaders);
             const auto translateStart = std::chrono::steady_clock::now();
-            entry = BuildShader(type, code, words, readBack, untested, unclipped);
+            entry = BuildShader(type, code, words, readBack, untested, unclipped, paramGen);
             const uint64_t took = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - translateStart).count());
             g.translateMicroseconds += took;

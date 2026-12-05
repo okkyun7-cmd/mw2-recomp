@@ -74,9 +74,11 @@ namespace vk::shaders
     // (bindings::ReadBackProgram); none for a program as the title loads it.
     // `untested`: without the alpha test (bindings::UntestedProgram).
     // `unclipped`: a vertex program with its depth clamped into the clip
-    // volume (bindings::UnclippedProgram).
+    // volume (bindings::UnclippedProgram). `paramGen`: the temporary a pixel
+    // program's generated parameter is in (bindings::ParamGenProgram).
     Built Build(shader::Type type, const uint32_t* code, size_t words, bool scaled, VkFormat depthFormat,
-                uint32_t readBack = 0, bool untested = false, bool unclipped = false);
+                uint32_t readBack = 0, bool untested = false, bool unclipped = false,
+                uint32_t paramGen = shader::kNoParamGen);
     void Destroy(Built& built);
     // What Build has taken so far, on every thread: the shaders it was asked
     // for, the time translating them and the driver's time making their
