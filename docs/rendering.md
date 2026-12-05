@@ -1412,37 +1412,61 @@ many a share was asked for and elements were left out, and the most counted.
 Only these four executables call the counter; in the other titles the
 function has no caller outside D3D.
 
-### Not built: the pixel shader's generated parameter (the soft sprites' depth)
+### The pixel shader's generated parameter (the soft sprites' depth)
 
-The other thing, and the larger: World at War's soft sprites (pixel shader
-`0DA0E7FC183CE888`, the distant plumes and the haze) fade against the scene's
-depth. The program takes the pixel's own position from the register Xenos
-fills for it (`SQ_PROGRAM_CNTL` bit 18, the register in `SQ_CONTEXT_MISC`
-bits 8 to 15, here `r2`: x and y the pixel's window position in whole pixels
-with the facing and the point flag in their signs, z and w a point sprite's
-coordinates), strips the signs and fetches the depth's copy (`18650000`,
-24_8_FLOAT) there with unnormalised coordinates. The translator has no such
-parameter: a pixel program's low temporaries are the interpolators, and the
-vertex program writes the ones it does not export as zero. So every pixel of
-every such sprite reads the depth of the surface's first texel, its top left
-corner: with sky there the sprites are whole, and with anything nearer than
-a sprite there (a flag, a beam, a wall as the view turns) the sprite is gone
-from the whole frame. Standing still it never changes; walking it changes in
-single frames. Measured on Windows with a build that wrote the draws' data
-out: the plume's draw is issued every frame with the same vertices, indices
-and constants (`c255.x` 1e-8, `c4.x` 3.9375, `c5.x` 1/70), the depth is
-copied out whole every frame, and with `MW2_DEBUG_PS` showing the fetched
-depth the whole sprite flips between far and near with the frame. That the
-texel read is the first one follows from the translator, not from a
-measurement, and no build with the parameter has been run yet.
+The other thing, and the larger. Where a title sets `SQ_PROGRAM_CNTL` bit 18,
+Xenos puts a parameter of its own in a temporary of the pixel program, the
+one `SQ_CONTEXT_MISC` bits 8 to 15 name, in place of that interpolator:
 
-What it needs: a pixel program built with the parameter in a given register
-(a name of its own, as `bindings::UntestedProgram` has), chosen at the draw
-from the two registers where the program reads that temporary; the position
-as `floor(gl_FragCoord.xy)` over the pass's scale and the drawn share of the
-scene (`ToDrawnScene`), which the draw's record has room for in the words
-before `kRecordNdc`; the facing in x's sign. The fetch's rounding sliver
-already puts a whole-pixel coordinate in its own texel.
+| | magnitude | sign |
+|---|---|---|
+| x | the pixel's column on the surface, whole | negative on a polygon's back face |
+| y | its row | negative on a point |
+| z | a point sprite's S | negative on a line |
+| w | a point sprite's T | |
+
+The rule is Xenia's (BSD-3): `src/xenia/gpu/registers.h`
+(`SQ_CONTEXT_MISC::param_gen_pos`), `spirv_shader_translator.cc` and
+`dxbc_shader_translator.cc` (`StartPixelShader`), `draw_util.h`
+(`IsPrimitivePolygonal`, `IsPrimitiveLine`: a rectangle list has no faces).
+
+World at War's and Black Ops' soft sprites use it: smoke, haze and dust that
+fade where they meet the scene. Each takes the absolute value of x and y and
+fetches the scene's depth copy there with unnormalised coordinates, then
+scales its alpha by how far behind the sprite the scene is. Until December
+2026 the translator had no such parameter: a pixel program's low temporaries
+were the interpolators, the vertex program writes the ones it does not
+export as nought, so the position was (0, 0) and every pixel of every such
+sprite read the depth of the surface's first texel, its top left corner
+(shown on Windows with `MW2_DEBUG_PS=0da0e7fc183ce888:2:2:xyx:-1000:1`: the
+fetch's coordinates, a thousandth of them subtracted from white, are white
+over the whole sprite in every frame; the vertices, indices and constants of
+the draw were the same in a frame with the sprite and the next without).
+With sky in that corner the sprites were whole and drawn over nearer things;
+with a wall, a beam or a flag there, every sprite behind it was gone from
+the whole frame, in single frames as the view turned.
+
+`shader::Translate`'s `paramGen` builds the pixel program with the parameter
+in a temporary (`Translator::EmitParamGen`); it goes by a name of its own
+(`bindings::ParamGenProgram`, as the program without the alpha test does)
+and is chosen at the draw (`ParamGenOf` in `renderer_draw.cpp`, for
+`DrawInSlot` and the look-ahead alike) where the title asks for it, the
+program reads that temporary and the mode is colour and depth. The position
+is `floor(gl_FragCoord.xy)` times the two floats of the draw's record at
+`bindings::kRecordParamGen` (`bindings::ParamGenPixelFor`): one over the
+pass's scale, and for the scene drawn smaller the scene's size over the
+part drawn. Floored first, so under a scale it is the title's pixel and how
+far into it, and a fetch at it reads the larger copy's own texel; with
+several samples a pixel it is the pixel's, whichever sample is shaded. A
+target of another size than the scene's (a half-width 4x surface, a blur's
+quarter) has its own pixels and no factor but the pass's. The record's
+third word says what the primitive is (`bindings::ParamGenFlags`).
+`MW2_NO_PARAM_GEN=1` draws as before; `MW2_TRACE_PARAM_GEN=1` logs each
+program a draw asks the parameter for; `tests/param_gen_test.cpp`.
+
+Not built: a point sprite's coordinates in z and w. Points are a pixel each
+here (`kExportPointSize`), no title's program found so far reads them, and
+they stay nought.
 
 ## Pipelines
 
@@ -1781,6 +1805,20 @@ no interrupt is raised. Each pass says the consumer's thread's processor time
 inside the batches (its cycles on Windows, where a thread's time is counted in
 15.6 ms ticks), a frame and a draw; the first pass compiles and uploads.
 `MW2_REPLAY_CPU=<n>` holds the thread to one processor.
+
+A recording is played only when it is whole (`runtime/gpu/stream_format.h`,
+`tests/stream_format_test.cpp`): its records must chain from the header to an
+End record at the file's last byte, and nothing of any other file is
+executed. The records are executed as they are read, so one that stops short
+was found out only after part of it had been drawn, with the renderer left
+inside a frame. A recording stops short when its run ends before
+`MW2_RECORD_STREAM_FRAMES` swaps (the title is at a tenth of its rate while
+it records: give `MW2_RUN_SECONDS` room). The header holds the count asked
+for, not the count recorded, and no length, hence the walk. On 4 December
+2026 a recording of 900 frames cut at 651 was replayed eleven times on an
+RTX 5080 (driver 591.59); during the last seven the driver logged six errors
+(`nvlddmkm` 153) and made no new Vulkan device afterwards. Whether the cut
+was the cause is not proven.
 
 **The same frames** (`MW2_FRAME_HASHES=<file>`, any run): a line for every
 finished frame with what the presented image's pixels sign as. Each frame is

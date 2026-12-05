@@ -1,5 +1,6 @@
 // A stretch of the command stream kept in a file and played back (stream.h).
 #include "stream.h"
+#include "stream_format.h"
 #include <ppc_config.h>
 #include "title.h"
 #include "gpu.h"
@@ -35,8 +36,9 @@
 namespace
 {
     using namespace gpu::detail;
+    using namespace gpu::stream::format;
 
-    // ---- the file: a header, then records, each a kind and a size.
+    // ---- the file (stream_format.h): a header, then records, each a kind and a size.
     //
     //   Processor   what the command processor carries (SaveProcessor)
     //   Heap        a heap's live blocks, whenever they have changed
@@ -46,14 +48,9 @@ namespace
     //   Start       the memory before it is the recording's first moment
     //   Batch       a batch of the ring to execute, after all of the above
     //   End
-    constexpr char kMagic[8] = { 'M', 'W', '2', 'S', 'T', 'R', 'M', '1' };
     constexpr uint32_t kPage = 4096;
     constexpr uint32_t kRunPages = 256;
     constexpr uint32_t kGuestPages = 1u << 20;
-    enum Kind : uint32_t { kProcessor = 1, kHeap, kPages, kZeroPages, kCopy, kStart, kBatch, kEnd };
-    // Which executable the addresses are of.
-    struct Header { char magic[8]; uint32_t entryPoint, heapBase, imageBytes, frames; };
-    struct RecordHead { uint32_t kind, bytes; };
     struct PagesHead { uint32_t address, pages; };
     struct HeapHead { uint32_t heap, top, blocks; };
     // `idled`: the ring had stood empty for the ten laps after which the
@@ -500,6 +497,26 @@ void gpu::stream::Replay()
              header.entryPoint, uint32_t(T_ENTRY_POINT));
         std::fclose(file);
         return;
+    }
+    // Nothing of a recording that is not whole is played: its records are
+    // executed as they are read, and one that stops short would leave the
+    // renderer inside a frame with part of the memory the frame reads.
+    {
+        const bool sized = Seek(file, 0, SEEK_END);
+        const int64_t length = sized ? Tell(file) : -1;
+        const Extent extent = Measure(uint64_t(std::max<int64_t>(length, 0)),
+                                      [&](uint64_t at, void* to, size_t bytes) {
+                                          return Seek(file, int64_t(at)) && std::fread(to, 1, bytes, file) == bytes;
+                                      });
+        if (!extent.whole)
+        {
+            LOGE("replay: %s is not played: %s (at byte %llu of %lld, after %llu records and %llu batches)."
+                 " Record it again, with MW2_RUN_SECONDS long enough for MW2_RECORD_STREAM_FRAMES swaps",
+                 path, extent.why, (unsigned long long)extent.at, (long long)length,
+                 (unsigned long long)extent.records, (unsigned long long)extent.batches);
+            std::fclose(file);
+            return;
+        }
     }
     std::setvbuf(file, nullptr, _IOFBF, 4u << 20);
     const uint32_t passes = uint32_t(std::max<uint64_t>(diag::Number("MW2_REPLAY_PASSES", 3), 1));

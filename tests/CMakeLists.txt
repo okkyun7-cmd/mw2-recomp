@@ -287,6 +287,14 @@ add_executable(param-gen-test
 target_include_directories(param-gen-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME param-gen COMMAND param-gen-test)
 
+# ---- a recorded command stream is played only when it is whole -------------
+# The replay executes a recording's records as it reads them; a file whose
+# run ended before the recording did stops short. Its records must chain from
+# the header to an End record at the file's last byte, or nothing is played.
+add_executable(stream-format-test "${CMAKE_CURRENT_SOURCE_DIR}/stream_format_test.cpp")
+target_include_directories(stream-format-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME stream-format COMMAND stream-format-test)
+
 add_executable(relaxed-pixels-test
     "${CMAKE_CURRENT_SOURCE_DIR}/relaxed_pixels_test.cpp"
     "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
