@@ -289,6 +289,8 @@
     </string-array>
     <string name="gyro_hint">转动手机即可转动视角，与手指或手柄摇杆的操作叠加：左右像指南针一样转动，上下通过倾斜手机顶边。选择“瞄准时”则仅在按住瞄准时生效。</string>
     <string name="gyro_sensitivity">陀螺仪灵敏度：%1$.2f×</string>
+    <string name="invert_gyro_horizontal">陀螺仪：反转左右视角</string>
+    <string name="invert_gyro_hint">只反转陀螺仪的左右方向，作用在上面两个开关（同时作用于手指和陀螺仪）之上。适用于陀螺仪左右方向转反的设备：把设备向右转，画面却向左转，而上下方向正确，例如 Retroid Pocket Flip 2。默认关闭。</string>
     <string name="gyro_missing">此设备没有可供应用读取的陀螺仪。</string>
     <string name="edit_controls_where">屏幕按键需在游戏中编辑：暂停并选择“编辑操控”。</string>
     <string name="forget_install">忘记已安装的文件</string>

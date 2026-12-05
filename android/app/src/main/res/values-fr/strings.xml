@@ -289,6 +289,8 @@
     </string-array>
     <string name="gyro_hint">Tourner le téléphone fait tourner la vue, en plus de votre doigt ou du stick d\'une manette : latéralement comme une aiguille de boussole, haut et bas en inclinant le bord supérieur. En visant : seulement tant que Viser est maintenu.</string>
     <string name="gyro_sensitivity">Sensibilité du gyroscope : %1$.2f×</string>
+    <string name="invert_gyro_horizontal">Gyroscope : inverser le regard gauche/droite</string>
+    <string name="invert_gyro_hint">N\'inverse que la gauche et la droite du gyroscope, en plus des deux réglages ci-dessus (qui s\'appliquent ensemble au doigt et au gyroscope). Pour une console dont le gyroscope tourne la vue du mauvais côté en latéral : on tourne la console vers la droite et la vue part à gauche, alors que le haut et le bas sont corrects, comme sur la Retroid Pocket Flip 2. Désactivé par défaut.</string>
     <string name="gyro_missing">Cet appareil n\'a pas de gyroscope lisible par l\'app.</string>
     <string name="edit_controls_where">Les commandes tactiles se modifient dans le jeu : mettez en pause et choisissez « Modifier les commandes ».</string>
     <string name="forget_install">Oublier les fichiers installés</string>

@@ -289,6 +289,8 @@
     </string-array>
     <string name="gyro_hint">Obracanie telefonu obraca widok, dodatkowo do ruchów palca lub gałki kontrolera: na boki jak igła kompasu, w górę i w dół przez przechylanie górnej krawędzi. Podczas celowania – tylko dopóki trzymasz Celowanie.</string>
     <string name="gyro_sensitivity">Czułość żyroskopu: %1$.2f×</string>
+    <string name="invert_gyro_horizontal">Żyroskop: odwróć patrzenie w lewo i w prawo</string>
+    <string name="invert_gyro_hint">Odwraca tylko lewo i prawo żyroskopu, oprócz dwóch przełączników powyżej (które działają razem na palec i żyroskop). Dla konsoli, której żyroskop obraca widok w poziomie w złą stronę: po obróceniu konsoli w prawo widok idzie w lewo, a góra i dół są poprawne, jak w Retroid Pocket Flip 2. Domyślnie wyłączone.</string>
     <string name="gyro_missing">To urządzenie nie ma żyroskopu, który aplikacja może odczytać.</string>
     <string name="edit_controls_where">Ekranowy pad edytujesz w grze: wstrzymaj ją i wybierz „Edytuj sterowanie”.</string>
     <string name="forget_install">Zapomnij zainstalowane pliki</string>

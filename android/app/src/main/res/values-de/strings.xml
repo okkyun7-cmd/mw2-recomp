@@ -289,6 +289,8 @@
     </string-array>
     <string name="gyro_hint">Das Drehen des Handys dreht die Ansicht, zusätzlich zu deinem Finger oder dem Stick eines Controllers: seitlich wie eine Kompassnadel, hoch und runter durch Kippen der Oberkante. Bei Beim Zielen nur, solange Zielen gehalten wird.</string>
     <string name="gyro_sensitivity">Gyro-Empfindlichkeit: %1$.2f×</string>
+    <string name="invert_gyro_horizontal">Gyroskop: Blick nach links/rechts umkehren</string>
+    <string name="invert_gyro_hint">Kehrt nur links und rechts beim Gyroskop um, zusätzlich zu den beiden Schaltern oben (die den Finger und das Gyroskop gemeinsam umkehren). Für eine Konsole, deren Gyroskop die Ansicht seitlich falsch herum dreht: Dreht man die Konsole nach rechts, geht die Ansicht nach links, während oben und unten stimmen, wie beim Retroid Pocket Flip 2. Standardmäßig aus.</string>
     <string name="gyro_missing">Dieses Gerät hat kein Gyroskop, das die App auslesen kann.</string>
     <string name="edit_controls_where">Das Bildschirm-Gamepad wird im Spiel bearbeitet: pausiere und wähle „Steuerung bearbeiten“.</string>
     <string name="forget_install">Installierte Dateien vergessen</string>

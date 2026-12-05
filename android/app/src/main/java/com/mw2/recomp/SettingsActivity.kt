@@ -430,8 +430,15 @@ class SettingsActivity : AppCompatActivity() {
                 { getString(R.string.gyro_sensitivity, (it + 1) / 4f) },
                 { prefs.gyroSensitivity = (it + 1) / 4f },
             )
+            // The gyroscope's own left and right, on top of Invert looking
+            // left and right above, which a finger takes too.
+            switch(R.id.invert_gyro_horizontal, prefs.invertGyroHorizontal) { prefs.invertGyroHorizontal = it }
         } else {
-            for (id in intArrayOf(R.id.gyro, R.id.gyro_label, R.id.gyro_sensitivity, R.id.gyro_sensitivity_label)) {
+            val without = intArrayOf(
+                R.id.gyro, R.id.gyro_label, R.id.gyro_sensitivity, R.id.gyro_sensitivity_label,
+                R.id.invert_gyro_horizontal, R.id.invert_gyro_hint,
+            )
+            for (id in without) {
                 findViewById<View>(id).visibility = View.GONE
             }
             findViewById<TextView>(R.id.gyro_hint).setText(R.string.gyro_missing)

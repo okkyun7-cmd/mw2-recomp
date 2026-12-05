@@ -895,6 +895,20 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
 
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/invert_gyro_horizontal"
+                    style="@style/SettingSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/invert_gyro_horizontal" />
+
+                <TextView
+                    android:id="@+id/invert_gyro_hint"
+                    style="@style/SettingHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/invert_gyro_hint" />
+
                 <TextView
                     style="@style/SettingHint"
                     android:layout_width="match_parent"

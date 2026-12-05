@@ -1895,10 +1895,10 @@ class GameActivity : AppCompatActivity(), NativeListener {
             sideways, sideways * prefs.touchLookVertical, prefs.touchLookAiming, prefs.gyroMode,
         )
         // Which way each axis turns, for a finger and the gyroscope, and for
-        // a controller's right stick (LookInvert).
-        val invert = prefs.lookInvert
-        overlay.lookInvert = invert
-        gyro.invert = invert
+        // a controller's right stick (LookInvert). The gyroscope has its own
+        // left and right besides: a finger never turns by that one.
+        overlay.lookInvert = prefs.lookInvert
+        gyro.invert = prefs.gyroInvert
         pads.invertRightX = prefs.invertPadHorizontal
         gyro.sensitivity = prefs.gyroSensitivity
         gyro.listen(started && inFront && prefs.gyroMode != Prefs.GYRO_OFF)
@@ -1984,10 +1984,17 @@ class GameActivity : AppCompatActivity(), NativeListener {
                 prefs.gyroSensitivity = quarters[it] / 4f
                 applyLook()
             })
+            // Only the gyroscope's left and right, on top of Invert looking
+            // left and right above, which a finger takes too.
+            rows.add(GameMenu.Choice(getString(R.string.invert_gyro_horizontal), onOff(), if (prefs.invertGyroHorizontal) 1 else 0) {
+                prefs.invertGyroHorizontal = it == 1
+                applyLook()
+            })
         }
+        val gyroNote = if (gyro.available) "\n\n" + getString(R.string.invert_gyro_hint) else ""
         return GameMenu.Page(
             getString(R.string.menu_look), rows,
-            getString(R.string.menu_look_note) + "\n\n" + getString(R.string.invert_pad_hint),
+            getString(R.string.menu_look_note) + "\n\n" + getString(R.string.invert_pad_hint) + gyroNote,
         )
     }
 

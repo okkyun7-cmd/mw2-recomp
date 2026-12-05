@@ -47,7 +47,7 @@ class GyroInput(context: Context) : SensorEventListener {
     @Volatile
     var sensitivity = 1f
 
-    /** Which axes of the phone's turn are turned round, as a finger's are (LookInvert). */
+    /** Which axes of the phone's turn are turned round: a finger's two switches and the gyroscope's own left and right (LookInvert.forGyroscope). */
     @Volatile
     var invert: LookInvert = LookInvert.NONE
 

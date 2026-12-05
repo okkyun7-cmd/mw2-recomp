@@ -531,8 +531,22 @@ class Prefs(context: Context) {
         get() = LookInvert.verticalIn(store)
         set(value) = store.edit().putBoolean(LookInvert.KEY_VERTICAL, value).apply()
 
+    /** What a finger turns by: the two switches. */
     val lookInvert: LookInvert
-        get() = store.let { LookInvert(it.getBoolean(LookInvert.KEY_HORIZONTAL, false), LookInvert.verticalIn(it)) }
+        get() = LookInvert.forFingerIn(store)
+
+    /**
+     * The gyroscope's own left and right, turned round on top of
+     * [invertLookHorizontal] (LookInvert.forGyroscope): for a console whose
+     * gyroscope turns the view the wrong way sideways. A finger never reads it.
+     */
+    var invertGyroHorizontal: Boolean
+        get() = store.getBoolean(LookInvert.KEY_GYRO_HORIZONTAL, false)
+        set(value) = store.edit().putBoolean(LookInvert.KEY_GYRO_HORIZONTAL, value).apply()
+
+    /** What the gyroscope turns by: the two switches a finger has, and its own left and right on top. */
+    val gyroInvert: LookInvert
+        get() = LookInvert.forGyroscopeIn(store)
 
     /**
      * A physical controller's right stick, left and right turned round. The
