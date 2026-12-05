@@ -310,6 +310,15 @@ if(TARGET Vulkan::Vulkan AND NOT WIN32)
     set_tests_properties(param-gen-draw PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endif()
 
+# ---- the records a program with the generated parameter took the place of --
+# A program drawn with the parameter goes by another name. The pipelines a run
+# from before the parameter recorded under the old one leave the list when the
+# new program is first built, so they are not built at every start for ever;
+# a title that never asks writes its cache back byte for byte.
+add_executable(superseded-records-test "${CMAKE_CURRENT_SOURCE_DIR}/superseded_records_test.cpp")
+target_include_directories(superseded-records-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME superseded-records COMMAND superseded-records-test)
+
 # ---- a recorded command stream is played only when it is whole -------------
 # The replay executes a recording's records as it reads them; a file whose
 # run ended before the recording did stops short. Its records must chain from

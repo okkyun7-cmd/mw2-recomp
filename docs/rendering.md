@@ -1412,7 +1412,8 @@ frame before it only within a tenth, so that a run held to 45 frames a
 second, whose short frames come under the quarter, reads a steady 30 and
 not 60 and 30 in turn. `MW2_TRACE_EFFECT_LIMIT=1` logs
 each second's frames, how many read under 59 as measured and as given, in how
-many a share was asked for and elements were left out, and the most counted.
+many a share was asked for and elements were left out, the most counted, and
+how often the answer was another than in the frame before.
 Only these four executables call the counter; in the other titles the
 function has no caller outside D3D.
 
@@ -1504,6 +1505,30 @@ time in the 420-frame Dome recording, the least of five passes, three runs
 each in turn: 0.92, 1.11 and 1.10 ms a frame without, 1.09, 1.11 and 1.18
 with; on an AYN Thor the match runs at 116.2 to 116.6 frames a second
 without and 114.8 to 116.8 with.
+
+A program with the parameter goes by another name, so the pipelines a run
+from before the parameter recorded for that program are drawn by nothing
+afterwards, and every record loaded from the shader cache is written back:
+left alone they were built at every start for ever (357 of the 573 a Black
+Ops III campaign had recorded on a phone, 376 of its multiplayer's 553; 9
+to 12 in Black Ops, 8 in World at War). The cache cannot say which they
+are: a record holds neither `SQ_PROGRAM_CNTL` nor `SQ_CONTEXT_MISC`, and
+what a program reads does not tell the parameter from an interpolator. The
+run can, exactly. When the program with the parameter is first built
+(`ShaderFor`: at the draw that asks for it, or at a start from the cache a
+run that drew it wrote), the name the same microcode has without it is that
+name changed back (`bindings::ParamGenProgram` undoes itself), and the
+records under it are superseded (`superseded_records.h`; `Supersede`,
+`PrewarmFromCache` and the warm-up's `BuildTaken` in
+`renderer_pipelines.cpp`): they leave the run's list, a start's list is
+given without them, the warm-up passes by the ones it has not reached, and
+each is asked of the warm-up under the new name. A title that never asks
+builds no such program and loses no record, and with `MW2_NO_PARAM_GEN=1`
+nothing is dropped. So the first start after the parameter came still
+builds the old pipelines in its warm-up, and the new ones as they are drawn
+or as the warm-up reaches them; the next start builds only what is drawn.
+`tests/superseded_records_test.cpp` has the rule; the renderer's use of it
+has not been run on a device.
 
 ## Pipelines
 
