@@ -29,6 +29,7 @@
 #include "android.h"
 #include "../log.h"
 #include "../mouse_look.h"
+#include "../tap_latch.h"
 #include "../title.h"
 
 #include <algorithm>
@@ -47,8 +48,31 @@ namespace
     {
         std::mutex lock;
         android::input::Pad pad;
+        tap_latch::Latch latch;     // the buttons and triggers of `pad`, and the taps between two reads
         bool connected = false;
     };
+
+    // A new state from the source's own thread: kept as it is for the sticks,
+    // and through the latch for the buttons and the triggers (tap_latch.h).
+    // The caller holds the source's lock.
+    void Store(Source& source, const android::input::Pad& pad, bool remember = true)
+    {
+        source.pad = pad;
+        source.latch.Write({ pad.buttons, pad.leftTrigger, pad.rightTrigger }, remember);
+    }
+
+    // What the title is handed from a source at this read: its state, and the
+    // buttons and triggers that were pressed and let go since the read before.
+    // The caller holds the source's lock.
+    android::input::Pad Take(Source& source, Clock::time_point now)
+    {
+        android::input::Pad pad = source.pad;
+        const tap_latch::State state = source.latch.Read(now);
+        pad.buttons = state.buttons;
+        pad.leftTrigger = state.leftTrigger;
+        pad.rightTrigger = state.rightTrigger;
+        return pad;
+    }
 
     Source g_touch;                     // the on-screen controls
     Source g_hardware[4];               // physical pads, as the app numbers them
@@ -214,7 +238,7 @@ namespace android::input::detail
 void android::input::SetTouchPad(const Pad& pad)
 {
     std::lock_guard lock(g_touch.lock);
-    g_touch.pad = pad;
+    Store(g_touch, pad);
     g_touch.connected = true;
 }
 
@@ -260,7 +284,9 @@ void android::input::SetHardwarePad(uint32_t user, const Pad& pad)
 {
     if (user >= 4) return;
     std::lock_guard lock(g_hardware[user].lock);
-    g_hardware[user].pad = pad;
+    // A pad switched off is not read: what it is pressed with meanwhile is not
+    // a tap to be found when it is switched on again.
+    Store(g_hardware[user], pad, HardwarePadEnabled());
     g_hardware[user].connected = true;
 }
 
@@ -269,7 +295,11 @@ void android::input::SetHardwarePadConnected(uint32_t user, bool connected)
     if (user >= 4) return;
     std::lock_guard lock(g_hardware[user].lock);
     g_hardware[user].connected = connected;
-    if (!connected) g_hardware[user].pad = Pad{};
+    if (!connected)
+    {
+        g_hardware[user].pad = Pad{};
+        g_hardware[user].latch.Clear();
+    }
     LOGI("input: physical pad %u %s", user, connected ? "connected" : "gone");
 }
 
@@ -294,19 +324,24 @@ bool android::input::Poll(uint32_t user, Pad& out)
     out = Pad{};
     if (user >= 4) return false;
 
+    // Each source answers with the buttons and triggers pressed and let go
+    // since its last read as well as the ones that are down (tap_latch.h): a
+    // tap shorter than the title's frame is a press all the same.
+    const auto now = Clock::now();
     bool any = false;
     if (user == 0)
     {
         std::lock_guard lock(g_touch.lock);
-        if (g_touch.connected) { out = g_touch.pad; any = true; }
+        if (g_touch.connected) { out = Take(g_touch, now); any = true; }
     }
     if (HardwarePadEnabled())
     {
         std::lock_guard lock(g_hardware[user].lock);
         if (g_hardware[user].connected)
         {
-            if (any) Merge(out, g_hardware[user].pad);
-            else     out = g_hardware[user].pad;
+            const Pad pad = Take(g_hardware[user], now);
+            if (any) Merge(out, pad);
+            else     out = pad;
             any = true;
         }
     }

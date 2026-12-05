@@ -370,6 +370,23 @@ add_executable(frame-rate-test
 target_include_directories(frame-rate-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME frame-rate COMMAND frame-rate-test)
 
+# A press shorter than a frame is a press (runtime/tap_latch.h): a tap between two
+# reads of the pad is seen once, a held button as long as it is held and no longer,
+# a trigger the same at its pulled point; and the Android pad itself
+# (runtime/android/input.cpp, the real file with the log and the view stubbed),
+# driven as the app drives it: the touch controls, a physical pad, the sticks left alone.
+add_executable(tap-latch-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/tap_latch_test.cpp")
+target_include_directories(tap-latch-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME tap-latch COMMAND tap-latch-test)
+
+add_executable(android-input-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/android_input_test.cpp"
+    "${MW2_RUNTIME}/android/input.cpp")
+target_include_directories(android-input-test PRIVATE "${MW2_RUNTIME}" "${MW2_RUNTIME}/android")
+target_compile_definitions(android-input-test PRIVATE MW2_ANDROID)
+add_test(NAME android-input COMMAND android-input-test)
+
 # ---- the DemonWare lobby stand-in ------------------------------------------
 # What MW3's multiplayer logs on to instead of its publisher's servers
 # (runtime/online/demonware.cpp): the stream's framing, the player's files read
