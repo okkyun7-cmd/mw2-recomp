@@ -91,6 +91,12 @@ namespace away
     // its fences and queries answered, and its draws skipped.
     inline bool Dark() { return Paused(); }
 
+    // How many times the game has gone away (the gate closed) since the run
+    // began. A clock that runs across frames, such as the governor's window
+    // of play, reads it at each frame: a change says an interval between two
+    // frames held a spell away, which is not what the device sustains.
+    inline unsigned Spells() { return detail::gate.Closes(); }
+
     // Other players are in this game with the player: a game held while they
     // play is a host gone or a player timed out, and their match ends with
     // it. Five seconds is many of a match's or a lobby's packets.

@@ -94,5 +94,23 @@ int main()
         }
         assert(gate.Waiting() == 0);
     }
+
+    // How often it has closed: a clock that runs across frames (the governor's
+    // window of play) tells a spell away by it, one that is over by now too.
+    {
+        PauseGate gate;
+        assert(gate.Closes() == 0);
+        gate.Open();
+        assert(gate.Closes() == 0);
+        gate.Close();
+        assert(gate.Closes() == 1);
+        gate.Close();
+        assert(gate.Closes() == 1);
+        gate.Open();
+        assert(gate.Closes() == 1 && !gate.Closed());
+        gate.Close();
+        gate.Open();
+        assert(gate.Closes() == 2);
+    }
     return 0;
 }
