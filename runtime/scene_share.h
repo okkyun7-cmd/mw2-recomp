@@ -46,6 +46,39 @@ namespace scene_share
         return level ? uint32_t(std::lround(float(whole) * kShares[level] / 2.0f)) * 2 : whole;
     }
 
+    // What a resolve rounds the end of a rectangle up to: a tile of EDRAM,
+    // 80 samples across and 16 rows at most.
+    inline constexpr uint32_t kTileColumns = 80, kTileRows = 16;
+
+    // A span of columns or rows of a resolve's rectangle, [at, at + size) in
+    // the title's pixels, as the span of the part the scene was drawn in that
+    // is stretched over it: its first pixel and the one after its last, in
+    // the part's own pixels (a surface's viewport and scissor are taken to
+    // the part by the same share, `drawn` / `scene`). `scene` is the scene's
+    // width or height, `drawn` the part's.
+    //
+    // A span that reaches the scene's edge, within the tile a resolve rounds
+    // up to, stops a pixel short of the part's: the filter reads a pixel
+    // past where it is told to, and what lies past the part is an older
+    // frame's. One that runs on past it is of a surface taller than the
+    // scene that has its pitch (the sun's shadow map: 1024 rows against the
+    // scene's 600), and the part of that is the share of its rows and no
+    // more: the scene's last row is not its edge.
+    struct Span
+    {
+        int32_t from, to;
+    };
+    inline Span PartSpan(uint32_t at, uint32_t size, uint32_t scene, uint32_t drawn, float share, uint32_t tile)
+    {
+        const uint32_t end = at + size;
+        Span span{ int32_t(std::floor(float(at) * share)), 0 };
+        if (end < scene) span.to = int32_t(std::ceil(float(end) * share));
+        else if (end < scene + tile) span.to = int32_t(drawn) - 1;
+        else span.to = int32_t(std::floor(float(end) * share));
+        if (span.to < span.from + 1) span.to = span.from + 1;
+        return span;
+    }
+
     // The steps a run goes through. `top` is where the scene starts and the
     // most it is drawn at; `levels` how many steps there are from the whole
     // scene, so the last is `levels - 1`.
