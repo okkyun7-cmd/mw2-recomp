@@ -292,6 +292,8 @@
     </string-array>
     <string name="gyro_hint">휴대폰을 돌리면 손가락이나 컨트롤러 스틱 조작에 더해 시점도 돌아가요. 좌우는 나침반 바늘이 도는 것처럼, 상하는 위쪽 가장자리를 기울여서 움직여요. 조준 중으로 설정하면 조준 버튼을 누르고 있는 동안에만 작동해요.</string>
     <string name="gyro_sensitivity">자이로 감도: %1$.2f×</string>
+    <string name="invert_gyro_horizontal">자이로: 좌우 시점 반전</string>
+    <string name="invert_gyro_hint">자이로의 좌우만 반전합니다. 위의 두 스위치(손가락과 자이로에 함께 적용됨)에 더해 적용됩니다. 자이로가 시점을 좌우로 반대로 돌리는 기기용입니다. 기기를 오른쪽으로 돌리면 시점이 왼쪽으로 가고 상하는 맞는 경우에 사용하세요(Retroid Pocket Flip 2 등). 기본값은 꺼짐입니다.</string>
     <string name="gyro_missing">이 기기에는 앱이 읽을 수 있는 자이로스코프가 없어요.</string>
     <string name="edit_controls_where">화면 패드는 게임 안에서 편집해요. 일시정지한 뒤 “컨트롤 편집”을 고르세요.</string>
     <string name="forget_install">설치된 파일 정보 지우기</string>

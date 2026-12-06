@@ -292,6 +292,8 @@
     </string-array>
     <string name="gyro_hint">Ruotando il telefono ruota la visuale, in aggiunta a ciò che fanno il dito o la levetta di un controller: in orizzontale come l\'ago di una bussola, su e giù inclinando il bordo superiore. Con Durante la mira, solo finché tieni premuto Mira.</string>
     <string name="gyro_sensitivity">Sensibilità giroscopio: %1$.2f×</string>
+    <string name="invert_gyro_horizontal">Giroscopio: inverti la visuale a sinistra e destra</string>
+    <string name="invert_gyro_hint">Inverte solo la sinistra e la destra del giroscopio, oltre ai due interruttori qui sopra (che valgono insieme per il dito e per il giroscopio). Per una console il cui giroscopio gira la visuale al contrario in orizzontale: ruotando la console a destra la visuale va a sinistra, mentre su e giù sono giusti, come sul Retroid Pocket Flip 2. Disattivato per impostazione predefinita.</string>
     <string name="gyro_missing">Questo dispositivo non ha un giroscopio leggibile dall\'app.</string>
     <string name="edit_controls_where">I comandi su schermo si modificano nel gioco: metti in pausa e scegli “Modifica comandi”.</string>
     <string name="forget_install">Dimentica i file installati</string>

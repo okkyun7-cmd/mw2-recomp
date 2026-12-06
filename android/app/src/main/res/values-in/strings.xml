@@ -292,6 +292,8 @@
     </string-array>
     <string name="gyro_hint">Memutar ponsel memutar pandangan, sebagai tambahan dari jari atau stik controller: ke samping seperti jarum kompas berputar, atas dan bawah dengan memiringkan tepi atas. Saat membidik: hanya selama Bidik ditahan.</string>
     <string name="gyro_sensitivity">Sensitivitas giroskop: %1$.2f×</string>
+    <string name="invert_gyro_horizontal">Giroskop: balik arah lihat kiri dan kanan</string>
+    <string name="invert_gyro_hint">Hanya membalik kiri dan kanan giroskop, di atas dua sakelar di atas (yang membalik jari dan giroskop sekaligus). Untuk konsol yang giroskopnya memutar tampilan ke arah yang salah secara menyamping: konsol diputar ke kanan, tampilan bergerak ke kiri, sedangkan atas dan bawah sudah benar, seperti pada Retroid Pocket Flip 2. Nonaktif secara bawaan.</string>
     <string name="gyro_missing">Perangkat ini tidak memiliki giroskop yang dapat dibaca aplikasi.</string>
     <string name="edit_controls_where">Kontrol di layar diubah di dalam game: jeda lalu pilih “Ubah kontrol”.</string>
     <string name="forget_install">Lupakan file yang terpasang</string>

@@ -65,12 +65,34 @@ object TouchLook {
  * It is fed the game rotation vector (the gyroscope and the accelerometer
  * fused by the phone, without the compass, so a magnet nearby does not turn
  * the view): the phone's attitude as a quaternion that takes the phone's
- * axes to the world's, whose Z is up. Two attitudes one after the other give
- * the turn between them. Sideways is the part of it about the world's
- * vertical, whichever way the phone is held: flat on a table or upright,
- * turning it as a compass needle turns looks left and right. Up and down is
- * the part about the screen's own left-to-right axis, tipping its top edge
- * towards or away from the player.
+ * axes to the world's (SensorManager.getRotationMatrixFromVector: a vector
+ * in the phone's frame to the world's, whose Z is up). Two attitudes one
+ * after the other give the turn between them, and the view's two halves are
+ * taken from it in two different frames:
+ *
+ *  - Sideways is the turn about the world's vertical, taken in the world's
+ *    frame: the z part of now * inverse(before). Anticlockwise seen from
+ *    above is to the left, so to the right is minus twice that part (in
+ *    radians, for a small turn). No axis of the phone and not the display's
+ *    rotation comes into it: a phone flat on a table, upright, leaned back
+ *    by 30 or 60 degrees, face down, in a clamshell's base, or with its
+ *    sensor turned in the case or mounted upside down (a fixed rotation of
+ *    the sensor's frame, which drops out of now * inverse(before) whole)
+ *    gives the same turn of the view for the same turn of the hand.
+ *    LookDirectionTest holds each of them to that.
+ *  - Up and down is the turn about the screen's own left-to-right axis,
+ *    taken in the phone's frame: the x or y part of inverse(before) * now,
+ *    whichever axis of the phone the display's rotation makes the screen's
+ *    left-to-right (see [turn]). The top edge coming towards the player is
+ *    looking up.
+ *
+ * It is right for a phone whose rotation vector means what Android says:
+ * its gyroscope and its accelerometer in one frame. A phone whose gyroscope
+ * turns about other axes than its accelerometer feels gravity along (the
+ * vertical of its quaternion is then not the vertical its owner's hands turn
+ * about) is wrong sideways, and nothing here can see that: GyroInput.invert
+ * has a switch of its own for it, which turns the gyroscope's sideways round
+ * and leaves a finger's alone.
  */
 class GyroLook {
 
@@ -89,6 +111,10 @@ class GyroLook {
      * [rotation] quarter turns (Surface.ROTATION_*), and puts the view's
      * turn in degrees into [out]: to the right, then downwards. False when
      * there is no turn to make: the first attitude, or a jump no hand made.
+     *
+     * [rotation] decides the second number only: the screen's left-to-right
+     * axis is the phone's +X at ROTATION_0, -Y at ROTATION_90, -X at
+     * ROTATION_180 and +Y at ROTATION_270.
      */
     fun turn(x: Float, y: Float, z: Float, w: Float, nanos: Long, rotation: Int, out: FloatArray): Boolean {
         val length = sqrt(x * x + y * y + z * z + w * w)
