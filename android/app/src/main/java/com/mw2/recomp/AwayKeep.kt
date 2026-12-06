@@ -26,7 +26,7 @@ object AwayKeep {
         when (plan.lock) {
             AwayNotice.Lock.HOLD -> hold(context, plan.lockMs)
             AwayNotice.Lock.RELEASE -> release()
-            AwayNotice.Lock.LEAVE -> Unit
+            AwayNotice.Lock.SHORTEN -> shorten(plan.lockMs)
         }
         // The lock's time out moves with every look; the words do not.
         val words = plan.line != current.line || plan.minutes != current.minutes || plan.endMatch != current.endMatch
@@ -51,6 +51,11 @@ object AwayKeep {
         // Not counted: asking again moves the time out, which is what a look
         // at the runtime a few seconds later wants.
         held.acquire(milliseconds)
+    }
+
+    /** The game was told to leave the match: a lock that is held is cut down to what the leave needs; none is taken. */
+    private fun shorten(milliseconds: Long) {
+        lock?.let { if (it.isHeld) it.acquire(milliseconds) }
     }
 
     /** The lock let go, whatever time it had left; the run is over or the game is seen. */

@@ -89,12 +89,15 @@ class AwayNoticeTest {
     }
 
     @Test
-    fun aGameThatLeftTheMatchSaysSoAndLetsTheLockRunOut() {
+    fun aGameThatLeftTheMatchSaysSoAndCutsTheLockToWhatTheLeaveNeeds() {
         val p = plan(false, AwayNotice.ENDED, AwayNotice.HOSTS, 0)
         assertEquals(AwayNotice.Line.ENDED, p.line)
         assertFalse(p.endMatch)
-        // Not let go at once: the title is leaving the match in its own frames, and the lock's own time out ends it.
-        assertEquals(AwayNotice.Lock.LEAVE, p.lock)
+        // Not let go at once: the title is leaving the match in its own frames. Not left to run out either: End match
+        // pressed with minutes of the bound left held the processor awake for those minutes (AYN Thor, 20 min bound).
+        assertEquals(AwayNotice.Lock.SHORTEN, p.lock)
+        assertEquals(AwayNotice.LEAVE_MS, p.lockMs)
+        assertTrue(p.lockMs <= AwayNotice.MARGIN_MS)
         assertEquals(0L, p.recheckMs)
     }
 

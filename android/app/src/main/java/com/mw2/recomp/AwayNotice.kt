@@ -33,11 +33,14 @@ object AwayNotice {
     /** How often a game that is kept is looked at again: it may be held or have left by then. */
     const val RECHECK_MS = 10_000L
 
+    /** What is left of the lock once the game has been told to leave the match: the leave is a few seconds of its frames (runtime/away_policy.h). */
+    const val LEAVE_MS = 10_000L
+
     /** Which line the notification says. */
     enum class Line { RUNNING, HELD, KEPT_HOST, KEPT_GUEST, ENDED }
 
-    /** What is done with the wake lock: held for [Plan.lockMs] at most, left as it is (it ends by itself), or let go. */
-    enum class Lock { HOLD, LEAVE, RELEASE }
+    /** What is done with the wake lock: held for [Plan.lockMs] at most, cut down to [Plan.lockMs] where it is held, or let go. */
+    enum class Lock { HOLD, SHORTEN, RELEASE }
 
     data class Plan(
         val line: Line,
@@ -46,7 +49,7 @@ object AwayNotice {
         /** An End match button on the notification. */
         val endMatch: Boolean,
         val lock: Lock,
-        /** The wake lock's own time out, for [Lock.HOLD]. */
+        /** The wake lock's own time out, for [Lock.HOLD] and [Lock.SHORTEN]. */
         val lockMs: Long,
         /** When to ask the runtime again; 0 when nothing is to change before the game is back. */
         val recheckMs: Long,
@@ -72,10 +75,10 @@ object AwayNotice {
                     recheckMs = RECHECK_MS,
                 )
             }
-            // The game was told to leave the match, which it does in its own frames,
-            // and the lock that has been held until now is not let go before they
-            // have run: its own time out ends it.
-            ENDED -> Plan(Line.ENDED, 0, false, Lock.LEAVE, 0, 0)
+            // The game was told to leave the match (the bound, or End match), which it does in its
+            // own frames, a few seconds: the lock that has been held until now is cut down to what
+            // they need, and not left to run out the time the others were to be kept.
+            ENDED -> Plan(Line.ENDED, 0, false, Lock.SHORTEN, LEAVE_MS, 0)
             else -> Plan(Line.RUNNING, 0, false, Lock.RELEASE, 0, 0)
         }
     }
