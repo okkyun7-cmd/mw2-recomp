@@ -623,6 +623,29 @@ namespace
         *GuestPtr<be32>(kBuffer) = session;
         assert(Call(__imp__XMsgStartIORequest, kXgi, kSessionDelete, 0, kBuffer, 16) == X_ERROR_SUCCESS);
         assert(LastErrorLeft() == X_ERROR_FILE_NOT_FOUND);
+
+        // The trace's walk up a thread's frames (MW2_TRACE_LAST_ERROR=1) stops where a back
+        // chain stops looking like a stack's. A routine the runtime calls itself -- an APC --
+        // runs on a frame it made up, and the chain from there leads into stale words.
+        constexpr uint32_t kFrame = 0x4800;
+        PPCContext walker;
+        walker.lr = 0x82000010;
+        walker.r1.u64 = kFrame;
+        *GuestPtr<be32>(kFrame) = kFrame + 0x80;                  // a frame above, 16-aligned
+        *GuestPtr<be32>(kFrame + 0x80 - 8) = 0x82000020;          // what the function in between saved
+        *GuestPtr<be32>(kFrame + 0x80) = kFrame + 0x100;          // and one more
+        *GuestPtr<be32>(kFrame + 0x100 - 8) = 0x82000030;
+        *GuestPtr<be32>(kFrame + 0x100) = 0;
+        assert(kernel::GuestCallers(walker) == "82000010 < 82000020 < 82000030");
+        assert(kernel::GuestCallers(walker, 1) == "82000010 < 82000020");
+        *GuestPtr<be32>(kFrame + 0x80) = 0xFFFFFFF0;              // a stale word past the guest's memory
+        assert(kernel::GuestCallers(walker) == "82000010 < 82000020");
+        *GuestPtr<be32>(kFrame + 0x80) = kFrame + 0x100000;       // far up
+        assert(kernel::GuestCallers(walker) == "82000010 < 82000020");
+        *GuestPtr<be32>(kFrame + 0x80) = kFrame + 0x84;           // not 16-aligned
+        assert(kernel::GuestCallers(walker) == "82000010 < 82000020");
+        *GuestPtr<be32>(kFrame + 0x80) = kFrame;                  // not above
+        assert(kernel::GuestCallers(walker) == "82000010 < 82000020");
         CloseHandle(handle);
     }
 }

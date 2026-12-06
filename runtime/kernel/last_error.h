@@ -82,6 +82,14 @@ namespace kernel
     // The guest functions a call came through, nearest first: the address it
     // returns to, then what each frame above saved (the back chain is at
     // 0(r1), a function's return address 8 bytes below its caller's frame).
+    // A back chain is followed only while it looks like a stack's: the next
+    // frame is 16-byte aligned and not far above this one. A routine the
+    // runtime calls itself (CallGuest: an APC, a callback) starts on a frame
+    // it made up, 0x400 under its caller's, and the chain from there leads
+    // into whatever the stack held before; World at War's zombies level read
+    // a word there that was no address of the guest's, and the trace ended
+    // the run in a fault.
+    constexpr uint32_t kMaxFrameSize = 0x10000;
     inline std::string GuestCallers(const PPCContext& ctx, int levels = 4)
     {
         char text[16];
@@ -91,7 +99,7 @@ namespace kernel
         for (int level = 0; level < levels && frame; level++)
         {
             const uint32_t caller = uint32_t(*GuestPtr<be32>(frame));
-            if (caller <= frame) break;
+            if (caller <= frame || caller - frame > kMaxFrameSize || (caller & 15)) break;
             std::snprintf(text, sizeof text, " < %08X", uint32_t(*GuestPtr<be32>(caller - 8)));
             callers += text;
             frame = caller;
