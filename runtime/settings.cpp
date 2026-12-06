@@ -103,6 +103,13 @@ bool settings::IsDiagnosticSwitch(const std::string& name)
                                "MW2_POLL_YIELD", "MW2_SHARE_PROCESSOR", "MW2_RECORD_THREAD", "MW2_ONLY_SHADER",
                                "MW2_SKIP_SHADER" })
         if (name == exact) return true;
+    // What came in from the K56 contest's entry c3 in December 2026, each a
+    // switch a player may be asked to turn off or on (docs/switches.md): the
+    // software decoder's rows of blocks, a title's busy waits that sleep
+    // (MW2_POLL_YIELD is above), and the lists of known pipelines.
+    for (const char* exact : { "MW2_BC_ROWS", "MW2_YIELD_SLEEP_US", "MW2_SLEEP0_YIELD", "MW2_JQ_WAIT_US", "MW2_JQ_LAPS",
+                               "MW2_JQ_GAP_US", "MW2_JQ_TRACE", "MW2_KNOWN_PIPELINES", "MW2_WARMUP_SPRINT" })
+        if (name == exact) return true;
     return false;
 }
 
