@@ -53,9 +53,11 @@ object DriverSelfTest {
         val usual: String = "",
         /**
          * On Arm's own driver, what a cutout drawn after a pipeline bind left of its depth, with the depth
-         * tests left as they were and set again (selftest.cpp, the report's `bind=`): each "kept" or
-         * "lost" with the two pixels read. "" where the test did not ask. The renderer sets them again
-         * on every Mali (bind_state.h); "lost" on the first is Arm's erratum 3809538.
+         * tests left as they were and set again, and what a second draw of that pipeline left of it with
+         * nothing sent since the first, the sets bound again, the culling set again or the tests set again
+         * (selftest.cpp, the report's `bind=`): each "kept" or "lost" with the two pixels read. "" where
+         * the test did not ask. The renderer sends the tests again on every Mali, after a bind and before
+         * every hardware draw (bind_state.h); "lost" on the first is Arm's erratum 3809538.
          */
         val bind: String = "",
         /**

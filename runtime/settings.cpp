@@ -97,7 +97,7 @@ bool settings::IsDiagnosticSwitch(const std::string& name)
                                "MW2_NO_CULL", "MW2_NO_DEPTH_TEST", "MW2_NO_STENCIL_TEST", "MW2_NO_MERGE",
                                "MW2_JOIN_SEGMENTS", "MW2_TIGHT_PASSES", "MW2_DEPTH_ONLY_STAYS", "MW2_UNTESTED_PROGRAMS",
                                "MW2_NO_PARAM_GEN",
-                               "MW2_FRAME_DRAWN", "MW2_FRAGMENT_READS", "MW2_STATE_AFTER_BIND", "MW2_RELAXED_PIXELS",
+                               "MW2_FRAME_DRAWN", "MW2_FRAGMENT_READS", "MW2_STATE_AFTER_BIND", "MW2_STATE_AT_DRAWS", "MW2_RELAXED_PIXELS",
                                "MW2_TEXTURE_PARTS", "MW2_TEXTURES_AT_BIND", "MW2_ONE_PIPELINE_CREATION",
                                "MW2_PARALLEL_PIPELINES",
                                "MW2_POLL_YIELD", "MW2_SHARE_PROCESSOR", "MW2_RECORD_THREAD", "MW2_ONLY_SHADER",

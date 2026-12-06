@@ -57,6 +57,17 @@ namespace vk::renderer::detail
     // run of merged draws ends where a chunk does, so a chunk is many runs.
     constexpr uint32_t kIndexChunk = 1u << 20;
     constexpr uint32_t kTableChunk = 64u << 10;
+    // MW2_DEBUG_INDEX_CHUNK=<KB>, in a build with diagnostics: the index
+    // stream's chunk, 16 to 1,024 KB, in place of kIndexChunk. A smaller one
+    // cuts the runs of merged draws in two that many times more often: for
+    // telling what a driver makes of a draw sent nothing since the draw
+    // before it (bind_state.h, "Every hardware draw").
+    uint32_t IndexChunk();
+    // MW2_DEBUG_CUT_RUNS=<n>, in a build with diagnostics: every nth draw
+    // that would go into the hardware draw before it begins one of its own
+    // instead, sent nothing, as the draw after a chunk's end does -- with no
+    // chunk ended. 0 for none.
+    uint32_t CutRuns();
     // The most entries one draw table has: an index names its entry above
     // its low kTableIndexBits (bindings.h), and stays below 2^31 with this
     // many.
@@ -867,6 +878,10 @@ namespace vk::renderer::detail
         std::map<FramebufferKey, VkFramebuffer> legacyFramebuffers;
 
         uint64_t frames = 0, draws = 0, drawsRecorded = 0;
+        // Hardware draws of a cutout that writes its depth and sent no tests
+        // of its own (bind_state.h, "Every hardware draw"), and the frames
+        // that had one.
+        uint64_t cutoutsOwed = 0, cutoutsOwedFrames = 0, cutoutsOwedFrame = UINT64_MAX;
 
         // ---- counted for the report only; kept through Shutdown ----
         uint64_t resolves = 0, submits = 0;
@@ -1146,6 +1161,10 @@ namespace vk::renderer::detail
         PFN_vkCmdSetStencilOpEXT setStencilOp = nullptr;
         PFN_vkCmdDrawMultiEXT drawMulti = nullptr;   // null without VK_EXT_multi_draw
         uint32_t multiDraw = 0;                      // the most one call may make
+        // No hardware draw is made without the depth and stencil tests sent
+        // since the draw before it (bind_state.h, AtDraws): 0 off, 1 on a
+        // Mali, 2 and 3 with more sent (MW2_STATE_AT_DRAWS).
+        uint32_t stateAtDraws = 0;
     };
     inline Dispatch dispatch;
 
@@ -1374,10 +1393,14 @@ namespace vk::renderer::detail
     inline uint8_t* ArenaAt(uint32_t at) { return g.arenaMapped + g.arenaBase + at; }
     // On the recorder: makes the draws DrawOp held back (vk::record::Joining).
     void MakeGatheredDraws();
+    void SettleGatheredDraws();
     // Written by the recorder alone, read by the report.
     struct GatheredCounts
     {
         std::atomic<uint64_t> draws{ 0 }, alone{ 0 }, runs{ 0 }, inRuns{ 0 };
+        // Hardware draws sent the tests again because they were owed them (bind_state.h, Since),
+        // and those begun by a draw that sent nothing of its own: a run cut in two.
+        std::atomic<uint64_t> testsAgain{ 0 }, bare{ 0 };
         static void Add(std::atomic<uint64_t>& counter, uint64_t n = 1)
         {
             counter.store(counter.load(std::memory_order_relaxed) + n, std::memory_order_relaxed);

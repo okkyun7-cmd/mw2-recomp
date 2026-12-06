@@ -357,6 +357,16 @@ bool vk::renderer::Initialise()
             if (g.stateAfterBind)
                 LOGI("renderer: a draw that binds another pipeline sets the depth and stencil tests, culling and the"
                      " depth bias again (a Mali; MW2_STATE_AFTER_BIND=0 leaves them)");
+            // And no hardware draw is made without the tests sent since the
+            // draw before it (bind_state.h, "Every hardware draw").
+            dispatch.stateAtDraws = vk::bind_state::AtDraws(
+                g.stateAfterBind, uint32_t(std::min<uint64_t>(env::Number("MW2_STATE_AT_DRAWS", 1), 3)));
+            if (dispatch.stateAtDraws)
+                LOGI("renderer: a hardware draw that sets no depth or stencil tests of its own is sent the last ones"
+                     " again%s (a Mali; MW2_STATE_AT_DRAWS=0 leaves it without)",
+                     dispatch.stateAtDraws == 2 ? ", with the culling, the depth bias and the stencil"
+                     : dispatch.stateAtDraws == 3 ? ", after its pipeline, with the culling, the depth bias and the stencil"
+                     : "");
         }
         if (g.msaa)
             LOGI("renderer: multisampling on: the device draws at%s%s%s%s, the title's 2x and 4x"
@@ -758,7 +768,7 @@ bool vk::renderer::Initialise()
     PrewarmFromCache();
     StartKnown();
     vk::pipeline::OnDeviceLost(EndRunOnLostDevice);
-    vk::record::Start(MakeGatheredDraws);
+    vk::record::Start(SettleGatheredDraws);
     g.ready = true;
     return true;
 }
