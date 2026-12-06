@@ -781,8 +781,21 @@ size and the renderer draws into a part of them, from the first pixel:
   so the passes after the scene -- the depth of field's and the bloom's
   smaller buffers, the stretch over the frame, soft particles reading the
   depth -- know nothing of it. A rectangle that reaches the scene's edge
-  stops a pixel short of the part's: the filter reads a pixel past where it
-  is told to, and what lies past the part is an older frame's.
+  (within the tile a resolve rounds up to) stops a pixel short of the part's:
+  the filter reads a pixel past where it is told to, and what lies past the
+  part is an older frame's.
+- **A surface taller than the scene that has its pitch.** The IW engines'
+  sun shadow map (Call of Duty 4, World at War, Modern Warfare 2 and 3: 1,024
+  rows in 1,040 columns of EDRAM, against the console's scene of 600 rows
+  in the same 1,040) is one, and is drawn in the part by the same share. Its
+  resolve is 1,024 rows, and the part of it is the share of those rows
+  (`scene_share::PartSpan`, tested by `tests/scene_share_test.cpp`), not the
+  scene's: until 6 December 2026 the rule above took the scene's last row
+  for every surface's, so at 76% the 778 rows drawn were stretched out of
+  their first 455, the shadows fell in other places, and a view lit by the
+  sun came out up to 7% lighter or darker in mean luma than the whole scene
+  (World at War's Dome 0.944 to 1.069 of it, Modern Warfare 2's S.S.D.D.
+  0.955; with the sun's shadows off, `MW2_SHADOWS=0`, 0.9992).
 - **The frame**, with the HUD and the menus, is another surface and keeps
   its pixels.
 - **Occlusion counts** of a pass drawn smaller are divided by the share of
