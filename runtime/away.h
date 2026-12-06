@@ -68,7 +68,8 @@ namespace away
     // several a second; bots, the campaign and a game alone send none to this
     // copy, and with no service (MW2_NETWORK=none) nothing else can reach it.
     // A copy that is only looking at the list of games sends one now and then
-    // too, and is not told from a player (Mode).
+    // too: it counts as a player only where it has a session (HasSession), and
+    // the policy holds a copy with none whatever it hears (away_policy.h).
     inline void NoteOthersHeard()
     {
         detail::othersHeardNs.store(detail::SteadyNs(), std::memory_order_relaxed);
