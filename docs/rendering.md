@@ -202,11 +202,13 @@ that sends no tests of its own is sent the last ones again; draws without
 indices, which were the entries of one `vkCmdDrawMultiEXT`, are made a call
 each. On the K56 (6 December 2026), 240 recorded frames of The Bog (127,137
 draws a pass) replayed are the same 240 frames with the rule whatever the
-chunk (1 MB, 64 KB: `MW2_DEBUG_INDEX_CHUNK`) and in a second run; without
-it 1 of them differs at 1 MB and 60 at 64 KB, each by black that the
-rule's frame does not have and none the other way round (of the 120 frames
-dumped at 64 KB, 30 differ, 15,128 black pixels in all, the largest patch
-2,714 pixels), and with the rule off the build signs the same 240 frames as
+chunk (1 MB, 64 KB: `MW2_DEBUG_INDEX_CHUNK`) and in five runs; without
+it 1 of them differs at 1 MB and 60 at 64 KB (with every frame dumped, the one
+at 1 MB has 195 black pixels that the rule's frame lacks; of the 121 frames
+that differ at 64 KB over two passes, 119 have black that the rule's frame
+lacks, 108,446 pixels in all, the largest patch 5,354 pixels, the other 2
+have 134 darker pixels, and none has black that only the rule's frame has),
+and with the rule off the build signs the same 240 frames as
 the build before it. In play, four scenes of 86 to 116 s with the frames
 `MW2_FLASH_BLACK` marked and judged by eye, not blind: without the rule 2
 patches in Call of Duty 4's The Bog (86 s), 1 in Modern Warfare 3's bots
