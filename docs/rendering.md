@@ -1419,6 +1419,168 @@ end record must eventually be written**, or the title hangs.
   the sun's count (`sub_82108830`) and its main thread waited for the back
   end, a still picture for the rest of the run (The Bog on an AYN Thor).
 
+### The effects' budget (World at War, Black Ops)
+
+One of these titles' queries is not about what is hidden. The back end puts a
+bracket around the effects' draw list and, a frame later, turns the count into
+a share of the effects' elements to leave out (`r_effectLimit`, on unless the
+screen is split: none up to `r_effectLimitMin` million, 3, all from
+`r_effectLimitMax`, 6), but only when
+`D3DDevice_GetCounter(D3DCOUNTER_FRAMESPERSECOND)` reads under 59. The title
+waits for that count (`T_D3D_QueryWait`), so it is never a late or an empty
+answer; one thing that made smoke and light shafts blink was the counter, which is one
+over the time between two swaps and jittered around 59 here where the console
+reads 60 or 30. `runtime/effect_limit.cpp` gives the title the counter in
+whole blanks (`runtime/blank_locked_rate.h`): a frame up to a quarter of a
+blank late is still its blank's, and one is read a blank earlier than the
+frame before it only within a tenth, so that a run held to 45 frames a
+second, whose short frames come under the quarter, reads a steady 30 and
+not 60 and 30 in turn. `MW2_TRACE_EFFECT_LIMIT=1` logs
+each second's frames, how many read under 59 as measured and as given, in how
+many a share was asked for and elements were left out, the most counted, and
+how often the answer was another than in the frame before.
+Only these four executables call the counter; in the other titles the
+function has no caller outside D3D.
+
+### The pixel shader's generated parameter (the soft sprites' depth)
+
+The other thing, and the larger. Where a title sets `SQ_PROGRAM_CNTL` bit 18,
+Xenos puts a parameter of its own in a temporary of the pixel program, the
+one `SQ_CONTEXT_MISC` bits 8 to 15 name, in place of that interpolator:
+
+| | magnitude | sign |
+|---|---|---|
+| x | the pixel's column on the surface, whole | negative on a polygon's back face |
+| y | its row | negative on a point |
+| z | a point sprite's S | negative on a line |
+| w | a point sprite's T | |
+
+The rule is Xenia's (BSD-3): `src/xenia/gpu/registers.h`
+(`SQ_CONTEXT_MISC::param_gen_pos`), `spirv_shader_translator.cc` and
+`dxbc_shader_translator.cc` (`StartPixelShader`), `draw_util.h`
+(`IsPrimitivePolygonal`, `IsPrimitiveLine`: a rectangle list has no faces).
+
+World at War's and Black Ops' soft sprites use it: smoke, haze and dust that
+fade where they meet the scene. Each takes the absolute value of x and y and
+fetches the scene's depth copy there with unnormalised coordinates, then
+scales its alpha by how far behind the sprite the scene is. Until December
+2026 the translator had no such parameter: a pixel program's low temporaries
+were the interpolators, the vertex program writes the ones it does not
+export as nought, so the position was (0, 0) and every pixel of every such
+sprite read the depth of the surface's first texel, its top left corner
+(shown on Windows with `MW2_DEBUG_PS=0da0e7fc183ce888:2:2:xyx:-1000:1`: the
+fetch's coordinates, a thousandth of them subtracted from white, are white
+over the whole sprite in every frame; the vertices, indices and constants of
+the draw were the same in a frame with the sprite and the next without).
+With sky in that corner the sprites were whole and drawn over nearer things;
+with a wall, a beam or a flag there, every sprite behind it was gone from
+the whole frame, in single frames as the view turned.
+
+`shader::Translate`'s `paramGen` builds the pixel program with the parameter
+in a temporary (`Translator::EmitParamGen`); it goes by a name of its own
+(`bindings::ParamGenProgram`, as the program without the alpha test does)
+and is chosen at the draw (`ParamGenOf` in `renderer_draw.cpp`, for
+`DrawInSlot` and the look-ahead alike) where the title asks for it, the
+program reads that temporary and the mode is colour and depth. The position
+is `floor(gl_FragCoord.xy)` times the two floats of the draw's record at
+`bindings::kRecordParamGen` (`bindings::ParamGenPixelFor`): one over the
+pass's scale, and for the scene drawn smaller the scene's size over the
+part drawn. Floored first, so under a scale it is the title's pixel and how
+far into it, and a fetch at it reads the larger copy's own texel; with
+several samples a pixel it is the pixel's, whichever sample is shaded. A
+target of another size than the scene's (a half-width 4x surface, a blur's
+quarter) has its own pixels and no factor but the pass's. The record's
+third word says what the primitive is (`bindings::ParamGenFlags`).
+`MW2_NO_PARAM_GEN=1` draws as before; `MW2_TRACE_PARAM_GEN=1` logs each
+program a draw asks the parameter for; `tests/param_gen_test.cpp`.
+
+Not built: a point sprite's coordinates in z and w. Points are a pixel each
+here (`kExportPointSize`), no title's program found so far reads them, and
+they stay nought.
+
+The sign is what a title's shader source calls `VFACE`. Black Ops III's
+lighting programs (237 to 314 of them a scene, at the scene's 880-wide 2x
+surface) read nothing else of the parameter: `rcpc` of x, `sge` against
+nought, and the normal is multiplied by the plus or minus one that gives
+(`498432C681663A12`, instructions 12 to 25), so a two-sided surface seen from
+behind is lit by its other side. Without the parameter x was nought and
+every face was lit as a front face. The face is `gl_FrontFacing` under the
+winding the culling uses (`FacesFor`).
+
+What it changes, on Windows (5 December 2026, an RTX 5080, 1280x720): one
+recorded stream a scene (`MW2_RECORD_STREAM`) replayed with
+`MW2_NO_PARAM_GEN=1` and without, every frame written and compared pixel by
+pixel. Two replays with the parameter are the same in every pixel of every
+frame (Black Ops III, both scenes).
+
+| scene, frames | frames that differ by over 24 levels, the most of a frame | what differs |
+|---|---|---|
+| World at War, Dome with six bots, 1,500 | 717, 25.7% | the far plumes, the dome's haze and light shafts, a grenade's smoke: with the sprite programs' draws left out as the measure (`MW2_SKIP_SHADER`), the sprites paint 1% or more of the picture in 949 frames with the parameter; without it they paint under a fifth as much in 314 of those (50 stretches of 1 to 33 frames) and over 1.5 times as much in 2 |
+| Black Ops, Operation 40's street, 500 | 478, 1.9% | the glow round the lamps, absent without; the compass letters round the D-pad hint, drawn only with |
+| Black Ops, Nuketown with six bots, 500 | 272, 2.0% | the sprinkler's mist, thinner without; the rainbow, drawn only with |
+| Black Ops III, Combine with bots, 400 | 142, 1.2% | palm fronds seen from below: lit yellow by the sun without, in shade with (the face's sign) |
+| Black Ops III, The Giant, 600 | 204, 0.12% | a chain-link fence, a little darker with; nothing over 100 levels lighter in any frame, and the specks that are in one frame only (snow, sparks) are in the same 435 frames at the same places either way |
+
+None of these was compared with a console's own picture. The harness's
+flicker check over World at War's two replays (taken as calm play at 60
+frames a second) flags five frames without the parameter and three with: the
+three are in both (a reload, the red of a hit, the player's own shot), the
+two more are a plume there for one frame. The ring consumer's processor
+time in the 420-frame Dome recording, the least of five passes, three runs
+each in turn: 0.92, 1.11 and 1.10 ms a frame without, 1.09, 1.11 and 1.18
+with; on an AYN Thor the match runs at 116.2 to 116.6 frames a second
+without and 114.8 to 116.8 with.
+
+A program with the parameter goes by another name, so the pipelines a run
+from before the parameter recorded for that program are drawn by nothing
+afterwards, and every record loaded from the shader cache is written back:
+left alone they were built at every start for ever (357 of the 573 a Black
+Ops III campaign had recorded on a phone, 376 of its multiplayer's 553; 9
+to 12 in Black Ops, 8 in World at War). The cache cannot say which they
+are: a record holds neither `SQ_PROGRAM_CNTL` nor `SQ_CONTEXT_MISC`, and
+what a program reads does not tell the parameter from an interpolator. The
+run can, exactly. When the program with the parameter is first built
+(`ShaderFor`: at the draw that asks for it, or at a start from the cache a
+run that drew it wrote), the name the same microcode has without it is that
+name changed back (`bindings::ParamGenProgram` undoes itself), and the
+records under it are superseded (`superseded_records.h`; `Supersede`,
+`PrewarmFromCache` and the warm-up's `BuildTaken` in
+`renderer_pipelines.cpp`): they leave the run's list, a start's list is
+given without them, the warm-up passes by the ones it has not reached, and
+each is asked of the warm-up under the new name. A title that never asks
+builds no such program and loses no record, and with `MW2_NO_PARAM_GEN=1`
+nothing is dropped. So the first start after the parameter came still
+builds the old pipelines in its warm-up, and the new ones as they are drawn
+or as the warm-up reaches them; the next start builds only what is drawn.
+Those new pipelines are not cheap, because the driver's own cache does not
+help: the new program is another module to it. A Black Ops III multiplayer
+start after the update on Turnip built 333 pipelines under the new names, 329
+of them real compiles (4 out of the cache), 28.7 s added up over the worker
+threads (86 ms each, 358 ms the longest), once.
+
+The cache file also stopped holding what only the superseded records used
+(`Unwritten`): the program under the old name and the vertex programs only
+those records named. A shader a remaining record names stays, under whichever
+name, and so does one no superseded record concerns (a warm-up's shader before
+any pipeline exists). Without this the same phone's file held 884 shaders for
+492 pipelines, 322 of them such, about 150 ms before the first frame of every
+start. A draw reads nothing of the old module but which interpolators it
+reads (`ParamGenOf`), so a small note per old name, `name -> interpolator
+mask` (12 bytes, after the records, behind a magic and a count; written only
+when there is one, `kCacheVersion` unchanged), stands in for it: from the
+cache a draw goes from the old name straight to the new one
+(`PixelFromNote`), with no translation of the old. Where the note does not
+answer (a draw that does not ask for the parameter this time, a program with a
+read-back) the old name is translated as before. A file without notes loads as
+it did, and a title that never asks writes the same bytes as before.
+Measured on Windows (World at War's multiplayer, Dome, no window; the start
+after the update session, from the cache that session wrote): old-name
+translations at draws 0 at e73601a3 (the modules are in the file), 3 with the
+modules left out and no note, 0 with the notes.
+`tests/superseded_records_test.cpp` has the rule; the renderer's use of it
+has been run on Windows for the records and the notes, and on no phone for
+the shaders' omission.
+
 ## Pipelines
 
 `PipelineKey` holds the two shader hashes, the attachment formats, the
@@ -1756,6 +1918,20 @@ no interrupt is raised. Each pass says the consumer's thread's processor time
 inside the batches (its cycles on Windows, where a thread's time is counted in
 15.6 ms ticks), a frame and a draw; the first pass compiles and uploads.
 `MW2_REPLAY_CPU=<n>` holds the thread to one processor.
+
+A recording is played only when it is whole (`runtime/gpu/stream_format.h`,
+`tests/stream_format_test.cpp`): its records must chain from the header to an
+End record at the file's last byte, and nothing of any other file is
+executed. The records are executed as they are read, so one that stops short
+was found out only after part of it had been drawn, with the renderer left
+inside a frame. A recording stops short when its run ends before
+`MW2_RECORD_STREAM_FRAMES` swaps (the title is at a tenth of its rate while
+it records: give `MW2_RUN_SECONDS` room). The header holds the count asked
+for, not the count recorded, and no length, hence the walk. On 4 December
+2026 a recording of 900 frames cut at 651 was replayed eleven times on an
+RTX 5080 (driver 591.59); during the last seven the driver logged six errors
+(`nvlddmkm` 153) and made no new Vulkan device afterwards. Whether the cut
+was the cause is not proven.
 
 **The same frames** (`MW2_FRAME_HASHES=<file>`, any run): a line for every
 finished frame with what the presented image's pixels sign as. Each frame is

@@ -310,6 +310,10 @@ bool vk::renderer::Initialise()
                 g.knownPipelines = AsyncPipelines() && (known ? env::Flag("MW2_KNOWN_PIPELINES")
                                                               : properties.vendorID == kArm && SmallMali());
             }
+            g.paramGen = !env::Flag("MW2_NO_PARAM_GEN");
+            if (!g.paramGen)
+                LOGI("renderer: no pixel program is given the generated parameter (MW2_NO_PARAM_GEN): a program"
+                     " that reads the pixel's position finds nought, as before there was one");
             const char* const stays = env::Text("MW2_DEPTH_ONLY_STAYS");
             g.depthOnlyStays = stays ? env::Flag("MW2_DEPTH_ONLY_STAYS") : properties.vendorID == kArm;
             if (g.depthOnlyStays)

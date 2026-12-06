@@ -749,6 +749,60 @@ namespace vk::renderer::detail
         return primitive == 8 && !viewportControl.XScale() && !viewportControl.YScale() &&
                (r[gpu::PA_CL_CLIP_CNTL] & 0x10000);
     }
+
+    // The temporary the title has the console put a pixel program's
+    // generated parameter in for this draw (SQ_PROGRAM_CNTL bit 18,
+    // SQ_CONTEXT_MISC bits 8 to 15), where the program reads that temporary
+    // and is run at all (not in depth-only mode); kNoParamGen for any other
+    // draw, whose program is the one without. One answer for the draw and
+    // for the draw foreseen, as DrawnUnclipped's.
+    uint32_t ParamGenOf(const gpu::RegisterFile& r, uint32_t interpolatorMask)
+    {
+        if (!g.paramGen || !(r[gpu::SQ_PROGRAM_CNTL] >> 18 & 1) ||
+            gpu::EdramMode(r[gpu::RB_MODECONTROL] & 7) != gpu::EdramMode::ColorDepth)
+            return shader::kNoParamGen;
+        const uint32_t reg = r[gpu::SQ_CONTEXT_MISC] >> 8 & 0xFF;
+        return reg < 16 && (interpolatorMask >> reg & 1) ? reg : shader::kNoParamGen;
+    }
+
+    // A pixel program a cache's note says is superseded, drawn with the
+    // generated parameter: the program with it, found without making the one
+    // without (superseded_records.h). Null where the note does not answer
+    // (no note, a read-back, or the draw does not ask for it), and the draw
+    // goes the way it always went. `paramGen`: the temporary.
+    const Shader* PixelFromNote(const gpu::RegisterFile& r, const DrawCall& call, uint64_t& pixelName, uint32_t& paramGen)
+    {
+        uint32_t mask = 0;
+        if (!vk::renderer::detail::SupersededMask(call.pixelHash, mask)) return nullptr;
+        const uint32_t reg = ParamGenOf(r, mask);
+        if (reg == shader::kNoParamGen) return nullptr;
+        const uint64_t name = bindings::ParamGenProgram(call.pixelHash, reg);
+        const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords);
+        if (!generated) return nullptr;
+        pixelName = name;
+        paramGen = reg;
+        return generated;
+    }
+
+    // MW2_TRACE_PARAM_GEN: each pixel program a draw asks the generated
+    // parameter for, once for each temporary, primitive and mode it is asked
+    // with: which of a title's programs read the pixel's position.
+    void TraceParamGen(const gpu::RegisterFile& r, const DrawCall& call, const shader::Translation& pixel)
+    {
+        static const bool traced = diag::Flag("MW2_TRACE_PARAM_GEN");
+        if (!traced || !(r[gpu::SQ_PROGRAM_CNTL] >> 18 & 1)) return;
+        const uint32_t reg = r[gpu::SQ_CONTEXT_MISC] >> 8 & 0xFF, mode = r[gpu::RB_MODECONTROL] & 7;
+        static std::unordered_set<uint64_t> told;
+        const uint64_t key = call.pixelHash ^ uint64_t(reg) << 56 ^ uint64_t(call.primitive) << 48 ^ uint64_t(mode) << 44;
+        if (told.size() >= 8192 || !told.insert(key).second) return;
+        const gpu::SurfaceInfo surface{ r[gpu::RB_SURFACE_INFO] };
+        const char* primitive = gpu::PrimitiveName(call.primitive);
+        LOGI("param gen: pixel %016llX (vertex %016llX) is asked for with it in r%u, %s, %s, pitch %u %ux;"
+             " the program %s that temporary", (unsigned long long)call.pixelHash,
+             (unsigned long long)call.vertexHash, reg, primitive ? primitive : "unknown primitive",
+             gpu::EdramModeName(gpu::EdramMode(mode)), surface.Pitch(), 1u << surface.MsaaSamples(),
+             reg < 16 && (pixel.interpolatorMask >> reg & 1) ? "reads" : "does not read");
+    }
 }
 
 void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall& call, bool& full)
@@ -763,21 +817,40 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
     gpu::detail::SetCurrentDrawStage("Draw_ShaderFor");
     const Shader* vertex = ShaderFor(shader::Type::Vertex, call.vertexHash,
                                      call.vertexCode, call.vertexWords);
-    const Shader* pixel = ShaderFor(shader::Type::Pixel, call.pixelHash,
-                                    call.pixelCode, call.pixelWords);
+    uint64_t pixelName = call.pixelHash;
+    uint32_t paramGen = shader::kNoParamGen;
+    const Shader* pixel = PixelFromNote(r, call, pixelName, paramGen);
+    const bool fromNote = pixel != nullptr;
+    if (!fromNote) pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
     if (!vertex || !pixel) { Skip("shader not translated"); return; }
     // A pixel program whose draws read a copy back through the console's
     // gamma curve is drawn with the one built to undo the curve in those
     // slots (bindings::ReadBackProgram); were that one not usable, with its
     // own, which reads the copy through the sRGB view.
-    uint64_t pixelName = call.pixelHash;
-    if (pixel->readBack)
+    if (!fromNote && pixel->readBack)
     {
         const uint64_t name = bindings::ReadBackProgram(call.pixelHash, pixel->readBack);
         if (const Shader* undoes = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
         {
             pixel = undoes;
             pixelName = name;
+        }
+    }
+    // And one that reads the generated parameter, with the one built to
+    // find it in the temporary the title names (bindings::ParamGenProgram).
+    if (!fromNote)
+    {
+        if constexpr (diag::kOn) TraceParamGen(r, call, pixel->translation);
+        paramGen = ParamGenOf(r, pixel->translation.interpolatorMask);
+        if (paramGen != shader::kNoParamGen)
+        {
+            const uint64_t name = bindings::ParamGenProgram(pixelName, paramGen);
+            if (const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
+            {
+                pixel = generated;
+                pixelName = name;
+            }
+            else paramGen = shader::kNoParamGen;
         }
     }
     // A vertex program that samples a texture: barriers name its stage from
@@ -1631,6 +1704,19 @@ void vk::renderer::detail::DrawInSlot(const gpu::RegisterFile& r, const DrawCall
         }
         std::memcpy(values + bindings::kRecordNdc, ndc, sizeof ndc);
     }
+    // The generated parameter's: a pixel of the image to the title's, and
+    // what the primitive is. Nought for a program without one, so that its
+    // draws go on sharing a record.
+    if (paramGen != shader::kNoParamGen)
+    {
+        const bool smaller = ofScene && DrawnSmaller(*colourTarget);
+        const bindings::ParamGenPixel pixelOf = bindings::ParamGenPixelFor(
+            passScale, g.scene.width, g.scene.height, smaller ? colourTarget->drawnWidth : 0,
+            smaller ? colourTarget->drawnHeight : 0);
+        const struct { float x, y; uint32_t flags; } generated{ pixelOf.x, pixelOf.y,
+                                                                bindings::ParamGenFlags(call.primitive) };
+        std::memcpy(values + bindings::kRecordParamGen, &generated, sizeof generated);
+    }
 
     if (g.scale > 1 || g.shadowScale > 1)
     {
@@ -2007,7 +2093,10 @@ void vk::renderer::Foresee(const gpu::RegisterFile& r, const DrawCall& call)
     const uint32_t state[std::size(ahead.lastState)] = {
         r[gpu::RB_SURFACE_INFO], r[gpu::RB_COLOR_INFO], r[gpu::RB_DEPTH_INFO], r[gpu::RB_MODECONTROL],
         r[gpu::RB_COLOR_MASK], r[gpu::RB_BLENDCONTROL0], r[gpu::RB_COLORCONTROL], r[gpu::RB_DEPTHCONTROL],
-        r[gpu::PA_SU_SC_MODE_CNTL], r[gpu::PA_CL_VTE_CNTL], r[gpu::PA_CL_CLIP_CNTL] & 0x10000, call.primitive };
+        r[gpu::PA_SU_SC_MODE_CNTL], r[gpu::PA_CL_VTE_CNTL],
+        // With whether the pixel program is given the generated parameter, and where.
+        (r[gpu::PA_CL_CLIP_CNTL] & 0x10000) | (r[gpu::SQ_PROGRAM_CNTL] & 0x40000) | (r[gpu::SQ_CONTEXT_MISC] & 0xFF00),
+        call.primitive };
     if (!clearRectangles && ahead.lastValid && ahead.lastVertex == call.vertexHash &&
         ahead.lastPixel == call.pixelHash && !std::memcmp(state, ahead.lastState, sizeof state))
         return;
@@ -2017,7 +2106,11 @@ void vk::renderer::Foresee(const gpu::RegisterFile& r, const DrawCall& call)
     ahead.lastValid = true;
 
     const Shader* vertex = ShaderFor(shader::Type::Vertex, call.vertexHash, call.vertexCode, call.vertexWords);
-    const Shader* pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
+    uint64_t pixelName = call.pixelHash;
+    uint32_t noted = shader::kNoParamGen;
+    const Shader* pixel = PixelFromNote(r, call, pixelName, noted);
+    const bool fromNote = pixel != nullptr;
+    if (!fromNote) pixel = ShaderFor(shader::Type::Pixel, call.pixelHash, call.pixelCode, call.pixelWords);
     if (!vertex || !pixel) return;
     // The vertex program the draw is made with, as DrawInSlot chooses it.
     uint64_t vertexName = call.vertexHash;
@@ -2031,13 +2124,22 @@ void vk::renderer::Foresee(const gpu::RegisterFile& r, const DrawCall& call)
         }
     }
     // The pixel program the draw is made with, as DrawInSlot chooses it.
-    uint64_t pixelName = call.pixelHash;
-    if (pixel->readBack)
+    if (!fromNote && pixel->readBack)
     {
         const uint64_t name = bindings::ReadBackProgram(call.pixelHash, pixel->readBack);
         if (const Shader* undoes = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
         {
             pixel = undoes;
+            pixelName = name;
+        }
+    }
+    if (const uint32_t paramGen = fromNote ? shader::kNoParamGen : ParamGenOf(r, pixel->translation.interpolatorMask);
+        paramGen != shader::kNoParamGen)
+    {
+        const uint64_t name = bindings::ParamGenProgram(pixelName, paramGen);
+        if (const Shader* generated = ShaderFor(shader::Type::Pixel, name, call.pixelCode, call.pixelWords))
+        {
+            pixel = generated;
             pixelName = name;
         }
     }

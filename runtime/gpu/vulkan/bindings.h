@@ -136,6 +136,51 @@ namespace vk::bindings
     // coordinates is drawn with where the title has clipping off: the name
     // of the program as the title loads it, changed likewise.
     constexpr uint64_t UnclippedProgram(uint64_t name) { return name ^ 0x554E'434C'0000'0000ull; }
+    // A pixel program built with the generated parameter in temporary `reg`
+    // (shader::Translate's `paramGen`): the pixel's place on the title's
+    // surface and the kind of primitive it is of, which the console puts
+    // there where the title asks (SQ_PROGRAM_CNTL bit 18, the temporary in
+    // SQ_CONTEXT_MISC). The name of the program without it, with its
+    // read-back slots, changed in bits no count of slots reaches; the one
+    // without the alpha test is named from this one.
+    constexpr uint64_t ParamGenProgram(uint64_t name, uint32_t reg)
+    {
+        return name ^ (0x5047'454E'0000'0000ull + (uint64_t(reg) << 32));
+    }
+    // What the parameter's sign bits say of the primitive, as Xenia has the
+    // console's rule (draw_util.h, IsPrimitivePolygonal and IsPrimitiveLine;
+    // registers.h, SQ_CONTEXT_MISC): a polygon has a front and a back, and x
+    // is negative on its back; y is negative on a point, z on a line. A
+    // rectangle list is none of them, a patch is not drawn here.
+    constexpr uint32_t kParamGenPolygonal = 1, kParamGenLine = 2, kParamGenPoint = 4;
+    constexpr uint32_t ParamGenFlags(uint32_t primitive)
+    {
+        switch (primitive)
+        {
+        case 0x01: return kParamGenPoint;
+        case 0x02: case 0x03: case 0x0C: case 0x15: return kParamGenLine;
+        case 0x04: case 0x05: case 0x06: case 0x07: case 0x0D: case 0x0E: case 0x0F: return kParamGenPolygonal;
+        default: return 0;
+        }
+    }
+    // What a pixel of the image drawn into is multiplied by to be the
+    // title's: one over the pass's scale (MW2_SCALE, MW2_SHADOW_SCALE), and
+    // for the scene drawn smaller than the title's (`drawnWidth` by
+    // `drawnHeight` of `sceneWidth` by `sceneHeight`; none when it is whole
+    // or the pass is not the scene's) the scene's size over the part drawn.
+    // The position is floored before, so under a scale it is the title's
+    // pixel and how far into it: a fetch at it reads the larger copy's own
+    // texel.
+    struct ParamGenPixel { float x, y; };
+    constexpr ParamGenPixel ParamGenPixelFor(uint32_t passScale, uint32_t sceneWidth, uint32_t sceneHeight,
+                                             uint32_t drawnWidth, uint32_t drawnHeight)
+    {
+        const float pass = 1.0f / float(passScale ? passScale : 1);
+        const bool smaller = drawnWidth && drawnHeight && (drawnWidth != sceneWidth || drawnHeight != sceneHeight);
+        return smaller ? ParamGenPixel{ pass * float(sceneWidth) / float(drawnWidth),
+                                        pass * float(sceneHeight) / float(drawnHeight) }
+                       : ParamGenPixel{ pass, pass };
+    }
 
     // Set 2: the frame arena as an array of dwords, where the constant blocks
     // are, and what the draw's vertex fetches read: a vertex fetch constant
@@ -207,10 +252,17 @@ namespace vk::bindings
     //
     // { uint x5 } the dword offset of each constant block, in the order above.
     constexpr uint32_t kRecordOffsets = 0;
+    // Pixel, read only by a program built with the generated parameter
+    // (ParamGenProgram) and nought for any other: { float2 a pixel of the
+    // image to the title's (ParamGenPixelFor), uint what the primitive is
+    // (ParamGenFlags) }. The three words between the offsets and the next
+    // vec4; where the pixel shaders read the arena as texels, the second
+    // texel's last three.
+    constexpr uint32_t kRecordParamGen = 5;
     // Vertex: { float2 scale, float2 offset }, window coordinates to clip space
     // for a program drawn with the viewport transform off. At a multiple of
-    // four words, three unused before it: a record starts at a vec4 of the
-    // arena, and every vertex loads these as one.
+    // four words: a record starts at a vec4 of the arena, and every vertex
+    // loads these as one.
     constexpr uint32_t kRecordNdc = 8;
     // Pixel: { uint alpha function, float alpha reference, float colour scale,
     //          uint the target is the gamma form }. At a multiple of four
