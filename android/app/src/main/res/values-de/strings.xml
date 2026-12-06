@@ -535,6 +535,12 @@
     <string name="stats_line">%1$.0f FPS   %2$d MB Texturen   %3$d×%4$d</string>
     <string name="run_channel">Ein Spiel läuft</string>
     <string name="run_working">Läuft. Wenn du die App verlässt, wird das Spiel nicht beendet.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">Pausiert, solange du weg bist. Öffne das Spiel, um weiterzumachen.</string>
+    <string name="run_kept_host">Dein Match läuft für die anderen Spieler weiter, solange du weg bist. Es endet in %1$d Min.</string>
+    <string name="run_kept_guest">Du bist weiter im Match, solange du weg bist. Du verlässt es in %1$d Min.</string>
+    <string name="run_ended">Das Match wurde beendet: Es lässt sich nur begrenzt halten, solange du weg bist. Öffne das Spiel, um weiterzumachen.</string>
+    <string name="run_end_match">Match beenden</string>
     <string name="edit_pick_one">Tippe ein Steuerelement an, um es auszuwählen. Ziehen zum Verschieben, mit zwei Fingern zum Ändern der Größe.</string>
     <string name="edit_selected">%1$s – ziehen zum Verschieben, zwei Finger zum Skalieren</string>
     <string name="edit_selected_fixed">%1$s – ziehen zum Verschieben</string>

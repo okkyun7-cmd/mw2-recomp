@@ -26,6 +26,7 @@
 #include "../gpu/vulkan/pipeline.h"
 #include "../gpu/vulkan/renderer.h"
 #include "../gpu/vulkan/renderer_state.h"
+#include "../away.h"
 #include "../console.h"
 #include "../achievements.h"
 #include "../toast.h"
@@ -63,7 +64,7 @@ namespace android::detail
 {
     void SetWindow(ANativeWindow* window, uint32_t width, uint32_t height, double refreshHz);
     void DestroyWindow();
-    void SetPaused(bool paused);
+    void SetPaused(bool paused, bool hidden);
     void SetRunning(bool running);
     void SetRefreshHz(double hz);
     void VoteAgain();
@@ -602,14 +603,18 @@ MW2_NATIVE(void, nativeSurfaceDestroyed)(JNIEnv*, jobject)
     android::detail::DestroyWindow();
 }
 
-MW2_NATIVE(void, nativeSetPaused)(JNIEnv*, jobject, jboolean paused)
+// The game is away (`paused`) or back. `hidden`: nobody can see the screen --
+// another app in front, the screen off or dozing -- as against the app having
+// paused the game under the player's eyes (the controls' editor): only the
+// first starts the time the other players are kept for (runtime/away_policy.h).
+MW2_NATIVE(void, nativeSetPaused)(JNIEnv*, jobject, jboolean paused, jboolean hidden)
 {
     // Away: the title and the mixer stop at their next frame, and the
     // stream pauses. Back: the stream starts first, so the ring is cleared
     // of what was left in it before the mixer writes the frames of now.
     if (paused == JNI_TRUE)
     {
-        android::detail::SetPaused(true);
+        android::detail::SetPaused(true, hidden == JNI_TRUE);
         android::audio::SetMuted(true);
         android::audio::SetPaused(true);
     }
@@ -617,11 +622,29 @@ MW2_NATIVE(void, nativeSetPaused)(JNIEnv*, jobject, jboolean paused)
     {
         android::audio::SetPaused(false);
         android::audio::SetMuted(false);
-        android::detail::SetPaused(false);
+        android::detail::SetPaused(false, false);
     }
     // onPause comes before the surface goes, and is all a game left behind
     // another window gets: from here the system may kill it for its memory.
     if (paused == JNI_TRUE) vk::renderer::SaveCaches();
+}
+
+// Where the game stands while away, for the notification (AwayNotice.kt): out
+// is { 0 playing, 1 held, 2 kept for the other players, 3 left their match;
+// 0 nobody, 1 this copy hosts, 2 it is in another's match; the seconds left
+// of the time the others are kept, or -1 }.
+MW2_NATIVE(void, nativeAway)(JNIEnv* env, jobject, jintArray out)
+{
+    if (!out || env->GetArrayLength(out) < 3) return;
+    const away::State state = away::Describe(away::detail::SteadyNs());
+    const jint values[3] = { state.where, state.role, state.secondsLeft };
+    env->SetIntArrayRegion(out, 0, 3, values);
+}
+
+// The notification's End match: the others are kept no longer.
+MW2_NATIVE(void, nativeLeaveMatch)(JNIEnv*, jobject)
+{
+    away::LeaveNow();
 }
 
 MW2_NATIVE(void, nativeTrimMemory)(JNIEnv*, jobject, jint level)

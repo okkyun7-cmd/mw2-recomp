@@ -409,6 +409,7 @@ int mw2::Run(int argc, char** argv)
     online::Settle();
     StartDeadline();
     StartArrivalDeadline();
+    away::Configure();
     away::StartSchedule();
     crash::Step("guest", "start-up is done; the title's own code runs from here");
     LOGI("entering guest at %08X (stack %08X..%08X)", entry, stackBase, stackTop);

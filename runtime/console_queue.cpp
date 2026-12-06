@@ -16,6 +16,7 @@ namespace
         double at;
         std::string text;
         bool done = false;
+        bool now = false;                   // queued by console::RunNow, not by MW2_CONSOLE's script
     };
 
     std::mutex g_lock;
@@ -68,7 +69,25 @@ void console::RunNow(const char* text)
     Entry e;
     e.at = 0.0;
     e.text = text;
+    e.now = true;
     g_script.push_back(std::move(e));
+}
+
+unsigned console::Cancel(const char* text)
+{
+    std::lock_guard g(g_lock);
+    unsigned cancelled = 0;
+    for (auto it = g_script.begin(); it != g_script.end();)
+    {
+        if (it->now && !it->done && it->text == text)
+        {
+            it = g_script.erase(it);
+            cancelled++;
+        }
+        else
+            ++it;
+    }
+    return cancelled;
 }
 
 void console::Place(const char* text)

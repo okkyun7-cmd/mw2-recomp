@@ -534,6 +534,12 @@
     <string name="stats_line">%1$.0f fps   텍스처 %2$d MB   %3$d×%4$d</string>
     <string name="run_channel">게임 실행 중</string>
     <string name="run_working">실행 중이에요. 앱을 나가도 게임은 종료되지 않아요.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">자리를 비운 동안 일시정지돼요. 게임을 열면 이어서 할 수 있어요.</string>
+    <string name="run_kept_host">자리를 비운 동안에도 매치는 다른 플레이어를 위해 계속돼요. %1$d분 뒤에 종료돼요.</string>
+    <string name="run_kept_guest">자리를 비운 동안에도 매치에 남아 있어요. %1$d분 뒤에 나가요.</string>
+    <string name="run_ended">매치가 종료됐어요. 자리를 비운 동안에는 정해진 시간만 유지할 수 있어요. 게임을 열면 이어서 할 수 있어요.</string>
+    <string name="run_end_match">매치 종료</string>
     <string name="edit_pick_one">버튼을 터치해서 선택하세요. 드래그하면 이동하고, 두 손가락으로 벌리거나 오므리면 크기가 바뀌어요.</string>
     <string name="edit_selected">%1$s — 드래그로 이동, 핀치로 크기 조절</string>
     <string name="edit_selected_fixed">%1$s — 드래그로 이동</string>

@@ -180,6 +180,8 @@ void stutters::Finished(uint64_t serial, bool world)
         remember();
         return;
     }
+    // A world frame is play, whatever cleared "in play" before it (stutters::Away).
+    if (!g_inPlay.load(std::memory_order_relaxed)) g_inPlay.store(true, std::memory_order_relaxed);
     r.playUs += gap;
     // A frame is due every blank, or every so many where the limit is a
     // fraction of the display's rate (frame_rate.h). Late by half as long
@@ -265,7 +267,15 @@ void stutters::Mark(const char* how)
              Seconds(now), double(now - last) / 1000.0);
 }
 
-void stutters::Away(bool paused) { g_stall.Away(paused, pacing::Microseconds()); }
+void stutters::Away(bool paused)
+{
+    g_stall.Away(paused, pacing::Microseconds());
+    // Back from a spell: a game that was kept drew no world frame in it (a dark frame never finishes one), and
+    // what it comes back to -- its lobby, after the bound's leave -- may draw none for a while. It is in play
+    // again when a world frame says so (Finished), not before: the watcher took that quiet for a stall, with a
+    // dump of every thread, a second after the return (Thor b600-so: "STALL: no world frame since 140.121 s").
+    if (!paused) g_inPlay.store(false, std::memory_order_relaxed);
+}
 void stutters::Ending() { g_ending.store(true, std::memory_order_relaxed); }
 
 void stutters::Report()

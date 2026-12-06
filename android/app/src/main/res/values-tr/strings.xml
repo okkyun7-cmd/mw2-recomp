@@ -535,6 +535,12 @@
     <string name="stats_line">%1$.0f fps   %2$d MB doku   %3$d×%4$d</string>
     <string name="run_channel">Bir oyun çalışıyor</string>
     <string name="run_working">Çalışıyor. Uygulamadan çıkmak oyunu kapatmaz.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">Sen yokken duraklatıldı. Devam etmek için oyunu aç.</string>
+    <string name="run_kept_host">Sen yokken maçın diğer oyuncular için devam ediyor. %1$d dk sonra bitecek.</string>
+    <string name="run_kept_guest">Sen yokken hâlâ maçtasın. %1$d dk sonra maçtan ayrılacaksın.</string>
+    <string name="run_ended">Maç bitirildi: sen yokken yalnızca sınırlı bir süre sürdürülebilir. Devam etmek için oyunu aç.</string>
+    <string name="run_end_match">Maçı bitir</string>
     <string name="edit_pick_one">Bir kontrolü seçmek için ona dokun. Taşımak için sürükle, boyutlandırmak için iki parmakla sıkıştır.</string>
     <string name="edit_selected">%1$s — taşımak için sürükle, boyutlandırmak için iki parmakla sıkıştır</string>
     <string name="edit_selected_fixed">%1$s — taşımak için sürükle</string>

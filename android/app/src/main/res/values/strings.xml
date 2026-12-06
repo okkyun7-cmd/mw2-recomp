@@ -596,6 +596,14 @@
          first thing the system reclaims (GameService.kt) -->
     <string name="run_channel">A game is running</string>
     <string name="run_working">Running. Leaving the app does not end the game.</string>
+    <!-- while nobody sees the game (the screen is off or another app is in front): held, or kept going for the
+         other players of a match for a few minutes with nothing drawn, then the match is ended
+         (runtime/away_policy.h, AwayNotice.kt). Drafted in the 12 other languages, not reviewed by a native speaker. -->
+    <string name="run_held">Paused while you are away. Open the game to carry on.</string>
+    <string name="run_kept_host">Your match goes on for the other players while you are away. It ends in %1$d min.</string>
+    <string name="run_kept_guest">You are still in the match while you are away. You leave it in %1$d min.</string>
+    <string name="run_ended">The match was ended: it can only be kept for so long while you are away. Open the game to carry on.</string>
+    <string name="run_end_match">End match</string>
 
     <!-- editing the pad -->
     <string name="edit_pick_one">Touch a control to pick it up. Drag to move it, pinch to resize.</string>

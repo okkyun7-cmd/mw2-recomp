@@ -194,14 +194,30 @@ namespace android::detail
         LOGI("android: surface destroyed");
     }
 
-    void SetPaused(bool paused)
+    void SetPaused(bool paused, bool hidden)
     {
-        away::Set(paused);
-        if (paused && away::OnlineWithOthers())
-            LOGI("android: paused; other players are in this game, so it goes on at ten frames a second,"
-                 " unseen and unheard, until they are gone");
-        else
-            LOGI("android: %s", paused ? "paused" : "resumed");
+        away::Set(paused, hidden);
+        if (!paused)
+        {
+            LOGI("android: resumed");
+            return;
+        }
+        const char* why = hidden ? "the screen is not showing it" : "paused by the app";
+        switch (away::Current())
+        {
+        case away::Action::Keep:
+            if (hidden)
+                LOGI("android: paused; other players are in this game, so it goes on at ten frames a second,"
+                     " undrawn, unseen and unheard, for %.0f s at most (%s), then it leaves their match",
+                     away::detail::keepSeconds.load(std::memory_order_relaxed), why);
+            else
+                LOGI("android: paused; other players are in this game, so it goes on at ten frames a second,"
+                     " undrawn, until they are gone (%s)", why);
+            break;
+        default:
+            LOGI("android: paused (%s)", why);
+            break;
+        }
     }
 
     void SetRunning(bool running)

@@ -103,6 +103,12 @@ bool settings::IsDiagnosticSwitch(const std::string& name)
                                "MW2_POLL_YIELD", "MW2_SHARE_PROCESSOR", "MW2_RECORD_THREAD", "MW2_ONLY_SHADER",
                                "MW2_SKIP_SHADER" })
         if (name == exact) return true;
+    // What the screen-off pause came with (runtime/away.cpp): how long a game
+    // with other players in it is kept, dark, after the screen is lost, before
+    // it leaves their match. A player is asked to shorten it for a test of the
+    // end (docs/switches.md); the app has no setting of it for the file to
+    // override.
+    if (name == "MW2_AWAY_KEEP") return true;
     // What came in from the K56 contest's entry c3 in December 2026, each a
     // switch a player may be asked to turn off or on (docs/switches.md): the
     // software decoder's rows of blocks, a title's busy waits that sleep

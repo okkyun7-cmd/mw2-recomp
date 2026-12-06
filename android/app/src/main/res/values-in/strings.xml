@@ -534,6 +534,12 @@
     <string name="stats_line">%1$.0f fps   tekstur %2$d MB   %3$d×%4$d</string>
     <string name="run_channel">Game sedang berjalan</string>
     <string name="run_working">Sedang berjalan. Keluar dari aplikasi tidak akan menghentikan game.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">Dijeda saat kamu pergi. Buka game untuk melanjutkan.</string>
+    <string name="run_kept_host">Pertandinganmu tetap berjalan untuk pemain lain saat kamu pergi. Berakhir dalam %1$d mnt.</string>
+    <string name="run_kept_guest">Kamu masih ada di pertandingan saat pergi. Kamu keluar dalam %1$d mnt.</string>
+    <string name="run_ended">Pertandingan telah diakhiri: hanya bisa dipertahankan selama waktu terbatas saat kamu pergi. Buka game untuk melanjutkan.</string>
+    <string name="run_end_match">Akhiri pertandingan</string>
     <string name="edit_pick_one">Sentuh kontrol untuk memilihnya. Seret untuk memindahkan, cubit untuk mengubah ukuran.</string>
     <string name="edit_selected">%1$s — seret untuk memindahkan, cubit untuk mengubah ukuran</string>
     <string name="edit_selected_fixed">%1$s — seret untuk memindahkan</string>

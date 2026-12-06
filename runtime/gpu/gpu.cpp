@@ -213,9 +213,11 @@ namespace
             if (++idleLaps == 10) vk::renderer::Idle();
             // The game is away and the ring is read to its end: no lap until
             // it is back, rather than ten thousand a second of nothing
-            // (away::WaitWhilePaused).
+            // (away::WaitWhilePaused). One that is kept for the others is not
+            // held, and its frames come ten a second: a lap every 2 ms is
+            // all it needs.
             if (idleLaps > 10 && away::WaitWhilePaused()) idleLaps = 0;
-            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            std::this_thread::sleep_for(away::Dark() ? std::chrono::microseconds(2000) : std::chrono::microseconds(100));
         }
         g.consumerStopped = std::chrono::steady_clock::now();
         LOGI("gpu: ring consumer stopped");

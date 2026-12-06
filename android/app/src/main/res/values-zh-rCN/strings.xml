@@ -534,6 +534,12 @@
     <string name="stats_line">%1$.0f fps   纹理 %2$d MB   %3$d×%4$d</string>
     <string name="run_channel">游戏正在运行</string>
     <string name="run_working">运行中。离开应用不会结束游戏。</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">你不在时已暂停。打开游戏即可继续。</string>
+    <string name="run_kept_host">你离开期间，对局会继续为其他玩家保留。%1$d 分钟后结束。</string>
+    <string name="run_kept_guest">你离开期间仍留在对局中。%1$d 分钟后你将退出。</string>
+    <string name="run_ended">对局已结束：你离开期间只能保留一段时间。打开游戏即可继续。</string>
+    <string name="run_end_match">结束对局</string>
     <string name="edit_pick_one">点按按键即可选中，拖动可移动，双指缩放可调整大小。</string>
     <string name="edit_selected">%1$s — 拖动可移动，双指缩放可调整大小</string>
     <string name="edit_selected_fixed">%1$s — 拖动可移动</string>

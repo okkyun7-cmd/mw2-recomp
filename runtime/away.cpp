@@ -1,5 +1,7 @@
 #include "away.h"
+#include "console.h"
 #include "diagnostics.h"
+#include "env.h"
 #include "log.h"
 #include "stutters.h"
 #include "title_pulse.h"
@@ -8,12 +10,43 @@
 #include <utility>
 #include <vector>
 
-void away::Set(bool paused)
+namespace
+{
+    // What leaving the match is: the command a player's Leave game ends in,
+    // through the title's own console (console.cpp pumps it on the title's
+    // next input poll, which a game that is kept makes).
+    void LeaveTheMatch()
+    {
+        LOGI("away: the time the others are kept is over: the game leaves the match");
+        console::RunNow("disconnect");
+    }
+
+    // The player came back before the title took that command up (it was loading
+    // a level or playing a movie, and polled no input): it is for the spell that
+    // is over, and goes with it.
+    void CancelTheLeave()
+    {
+        if (const unsigned n = console::Cancel("disconnect"))
+            LOGI("away: back before the title took up the leave: %u `disconnect` taken back", n);
+    }
+}
+
+void away::Set(bool paused, bool hidden)
 {
     stutters::Away(paused);
     title_pulse::Away(paused);
-    if (paused) detail::gate.Close();
-    else detail::gate.Open();
+    Enter(paused, hidden, detail::SteadyNs());
+}
+
+void away::Configure()
+{
+    detail::leaveAction.store(&LeaveTheMatch, std::memory_order_relaxed);
+    detail::cancelAction.store(&CancelTheLeave, std::memory_order_relaxed);
+    const uint64_t keep = env::Number("MW2_AWAY_KEEP", uint64_t(kKeepSeconds));
+    detail::keepSeconds.store(double(keep), std::memory_order_relaxed);
+    if (keep != uint64_t(kKeepSeconds))
+        LOGI("away: the others are kept %llu s after the screen is lost, not %.0f (MW2_AWAY_KEEP)",
+             (unsigned long long)keep, kKeepSeconds);
 }
 
 void away::StartSchedule()
@@ -48,13 +81,14 @@ void away::StartSchedule()
         for (const auto& [from, to] : spans)
         {
             at(from);
-            Set(true);
+            // As a screen that went off: the others are kept for MW2_AWAY_KEEP.
+            Set(true, true);
             if (OnlineWithOthers())
-                LOGI("away: paused; other players are in this game, so it goes on at ten frames a second");
+                LOGI("away: paused; other players are in this game, so it goes on at ten frames a second, undrawn");
             else
                 LOGI("away: paused");
             at(to);
-            Set(false);
+            Set(false, false);
             LOGI("away: resumed");
         }
     }).detach();

@@ -7,6 +7,7 @@
 #include "gpu.h"
 #include "memory_watch.h"
 #include "registers.h"
+#include "../away.h"
 #include "../counter.h"
 #include "../diagnostics.h"
 #include "../guest.h"
@@ -181,6 +182,12 @@ namespace
 
         uint64_t swapsParsed = 0;         // PM4_XE_SWAP packets met
         uint64_t drawPackets = 0;         // draw packets executed
+        // The frame in hand is not drawn, because the game is away and nobody
+        // sees it (away::Dark); settled at each swap (NoteDarkness), so that
+        // a frame is drawn whole or skipped whole. And how many were skipped
+        // in this spell.
+        bool darkFrame = false;
+        uint64_t darkFrames = 0;
         // A recorded stream is being replayed (gpu::detail::SetReplaying).
         bool replaying = false;
         uint32_t frameDraws = 0;          // draw packets since the last swap (MW2_TRACE_CC)
@@ -432,8 +439,39 @@ namespace
         WriteSampleCounts(address, uint32_t(std::min<uint64_t>(samples, 0x7FFFFFFFu)));
     }
 
+    // Whether the frame that begins is drawn. While the app has the game away
+    // (away::Dark) nothing it asks the chip to draw is seen, so the frame is
+    // let through the stream with its fences, its events and its counts
+    // answered and its draws, resolves and swap left out: a game kept running
+    // for the others then costs the chip nothing. Settled here, at the end of
+    // a frame, so that the renderer is never left with half of one.
+    void NoteDarkness()
+    {
+        // The frame that ended was one that was not drawn.
+        if (g.darkFrame) g.darkFrames++;
+        const bool dark = away::Dark();
+        if (dark == g.darkFrame) return;
+        g.darkFrame = dark;
+        if (dark)
+            LOGI("gpu: the game is away: its frames are not drawn until it is back");
+        else
+        {
+            LOGI("gpu: the game is back: drawn again after %llu frames that were not", (unsigned long long)g.darkFrames);
+            g.darkFrames = 0;
+        }
+    }
+
     void SampleCountEvent(uint32_t address)
     {
+        // Where nothing is drawn nothing is counted: the title is told so, and
+        // the renderer, which would open a frame to reset a query in, is not asked.
+        if (!Rendering())
+        {
+            // The begin record is the one with bit 5 of its address set.
+            if (address & 0x20) WriteSampleCounts(address, 0);
+            else WriteEndRecord(address, 0);
+            return;
+        }
         // The begin record is the one with bit 5 of its address set.
         if (address & 0x20)
         {
@@ -852,6 +890,7 @@ namespace
                 const uint32_t frontBuffer = s.Next();
                 if (Rendering()) vk::renderer::Swap(frontBuffer, WriteEndRecord);
             }
+            NoteDarkness();
             g.swapsParsed++;
             // Start-up is long over by the 1200th frame: the title's main
             // thread to its own cores from here (platform::PlaceMainThread).
@@ -1638,7 +1677,7 @@ void gpu::detail::SetCurrentDrawStage(const char* stage)
 bool gpu::detail::Rendering()
 {
     static const bool on = !diag::Text("MW2_RENDER") || diag::Flag("MW2_RENDER");
-    return on;
+    return on && !g.darkFrame;
 }
 
 void gpu::detail::WritePhysical(uint32_t physicalAddress, uint32_t value)

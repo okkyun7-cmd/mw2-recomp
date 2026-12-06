@@ -24,6 +24,7 @@
 //     second, the frames a second of its slowest hundredth of frames, and
 //     what the frames waited for in most of it.
 #include "adaptive.h"
+#include "adaptive_play.h"
 
 #include <cstdio>
 #include <string>
@@ -317,6 +318,31 @@ int main()
         Check(limits.Result().limit == Session::kCpu, "then the processor in most of it");
         for (int window = 0; window < 8; window++) limits.Window(Window(60, -1, 5.0));
         Check(limits.Result().limit == Session::kUnknown, "a chip that keeps no clock in most of it: not known");
+    }
+
+    // ---- a spell away is not play ---------------------------------------------
+    {
+        using adaptive::IntervalIsPlay;
+        Check(IntervalIsPlay(true, true, 3, 3, false, false), "two world frames in a row, the game never away: play");
+        Check(!IntervalIsPlay(false, true, 3, 3, false, false), "a menu frame after a world one is not play");
+        Check(!IntervalIsPlay(true, false, 3, 3, false, false), "a world frame after a menu one is not play");
+        Check(!IntervalIsPlay(true, true, 3, 4, false, false),
+              "the gate closed and opened between the frames (a minute with the screen off): not play");
+        Check(!IntervalIsPlay(true, true, 3, 4, false, true), "closed since, and still closed: not play");
+        Check(!IntervalIsPlay(true, true, 3, 3, true, true),
+              "a frame of a game kept for others while it is away, ten a second and undrawn: not play");
+        // The frames on their way when the gate closes are finished after it has: the last of them is taken away,
+        // and the first frame back ends its interval with the gate open and the closings counted alike (a Thor's
+        // campaign: that interval, 64 s, was counted as play 19 ms after the wake).
+        Check(!IntervalIsPlay(true, true, 4, 4, true, false),
+              "the frame before was taken while the game was away, this one is back: a spell between them, not play");
+        // What counting the hold as play did: the interval of a 60 s hold between two frames is one frame in
+        // 60 s, and the governor takes ten seconds of that for a device that cannot hold 120.
+        adaptive::Governor governor;
+        governor.Start({ 120, 60, 30 }, true, true);
+        bool changed = false;
+        for (int window = 0; window < 8; window++) changed |= governor.Feed(Window(1.0 / 60.0, 6.0, 5.0));
+        Check(changed && governor.Target() == 30, "counted as play, a minute away took the rate to 30 on the first frame back");
     }
 
     std::printf("%d checks, %d failures\n", g_checks, g_failures);

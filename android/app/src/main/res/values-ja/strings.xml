@@ -534,6 +534,12 @@
     <string name="stats_line">%1$.0f fps   テクスチャ %2$d MB   %3$d×%4$d</string>
     <string name="run_channel">ゲームを実行中です</string>
     <string name="run_working">実行中です。アプリを離れてもゲームは終了しません。</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">離席中は一時停止しています。ゲームを開くと再開します。</string>
+    <string name="run_kept_host">席を外している間も、マッチは他のプレイヤーのために続きます。%1$d分後に終了します。</string>
+    <string name="run_kept_guest">席を外している間もマッチに参加したままです。%1$d分後に退出します。</string>
+    <string name="run_ended">マッチは終了しました。席を外している間は限られた時間しか保てません。ゲームを開くと再開します。</string>
+    <string name="run_end_match">マッチを終了</string>
     <string name="edit_pick_one">ボタンをタッチして選択します。ドラッグで移動、ピンチでサイズ変更できます。</string>
     <string name="edit_selected">%1$s — ドラッグで移動、ピンチでサイズ変更</string>
     <string name="edit_selected_fixed">%1$s — ドラッグで移動</string>

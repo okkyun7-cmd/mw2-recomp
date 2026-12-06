@@ -22,6 +22,11 @@ public:
     void Close() { Set(true); }
     void Open() { Set(false); }
 
+    // How many times the gate has gone from open to closed. Whoever keeps a
+    // clock of its own across frames reads it at each: a change says the
+    // game was away in between, whether or not it is back now.
+    unsigned Closes() const { return closes_.load(std::memory_order_relaxed); }
+
     // The run is ending: nothing waits here from now on, closed or not.
     void Release()
     {
@@ -59,6 +64,7 @@ private:
     {
         {
             std::lock_guard lock(lock_);
+            if (closed && !closed_.load(std::memory_order_relaxed)) closes_.fetch_add(1, std::memory_order_relaxed);
             closed_.store(closed, std::memory_order_release);
         }
         wake_.notify_all();
@@ -67,6 +73,7 @@ private:
     mutable std::mutex lock_;
     std::condition_variable wake_;
     std::atomic<bool> closed_{ false };
+    std::atomic<unsigned> closes_{ 0 };
     bool released_ = false;
     unsigned waiting_ = 0;
 };
