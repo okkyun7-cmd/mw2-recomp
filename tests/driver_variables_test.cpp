@@ -4,6 +4,7 @@
 // environment already has left alone, and none of the runtime's own MW2_
 // switches or any other variable (LD_PRELOAD) taken from the file.
 #include "settings.h"
+#include "env.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -94,6 +95,7 @@ int main()
                    "MW2_PIXEL_UNIFORMS=0\n"
                    "MW2_DEBUG_CRASH_AT=boot\n"
                    "MW2_DUMP_FRAMES=/sdcard/frames\n"
+                   "MW2_AWAY_KEEP=120\n"              // the screen-off pause's bound, shortened for a test of the end
                    "MW2_STUTTERS=1\n"                 // the app sets this one itself
                    "MW2_SHADOWS=1\n"                  // a setting of the app: not taken
                    "MW2_FPS_LIMIT=30\n"
@@ -106,6 +108,7 @@ int main()
         }
         for (const char* name : { "MW2_TRACE_LOOK", "MW2_PIXEL_RECORDS", "MW2_PIXEL_UNIFORMS", "MW2_DEBUG_CRASH_AT",
                                   "MW2_DUMP_FRAMES", "MW2_STUTTERS", "MW2_SHADOWS", "MW2_FPS_LIMIT", "MW2_NO_AUDIO",
+                                  "MW2_AWAY_KEEP",
                                   "MW2_TRACE_NET", "MW2_TRACE_lower", "MW2_TRACEX", "LD_PRELOAD", "FD_DEV_FEATURES" })
         {
 #ifdef _WIN32
@@ -123,6 +126,8 @@ int main()
         Check(Get("MW2_PIXEL_RECORDS") == "subgroup", "a MW2_PIXEL_ switch is taken");
         Check(Get("MW2_DEBUG_CRASH_AT") == "boot", "a MW2_DEBUG_ switch is taken");
         Check(Get("MW2_DUMP_FRAMES") == "/sdcard/frames", "a MW2_DUMP_ switch is taken");
+        Check(Get("MW2_AWAY_KEEP") == "120", "MW2_AWAY_KEEP is taken from the file (a phone's log said 600 s, the default, with the line in it): " + Get("MW2_AWAY_KEEP"));
+        Check(env::Number("MW2_AWAY_KEEP", 600) == 120, "what away::Configure reads (env::Number) is the file's 120");
         Check(Get("MW2_PIXEL_UNIFORMS") == "1", "the app's value of a switch wins over the file's: " + Get("MW2_PIXEL_UNIFORMS"));
         Check(Get("MW2_STUTTERS") == "0", "the app's value of MW2_STUTTERS wins over the file's: " + Get("MW2_STUTTERS"));
         Check(Get("MW2_SHADOWS") == "<unset>", "MW2_SHADOWS, a setting of the app, is not taken");
@@ -133,12 +138,12 @@ int main()
         Check(Get("MW2_TRACEX") == "<unset>", "MW2_TRACEX is not a MW2_TRACE_ switch");
         Check(Get("LD_PRELOAD") == "<unset>", "LD_PRELOAD is not taken by this loader either");
         Check(Get("FD_DEV_FEATURES") == "<unset>", "a driver variable is the other loader's, not this one's");
-        Check(taken == "MW2_TRACE_LOOK=1 MW2_PIXEL_RECORDS=subgroup MW2_DEBUG_CRASH_AT=boot MW2_DUMP_FRAMES=/sdcard/frames",
+        Check(taken == "MW2_TRACE_LOOK=1 MW2_PIXEL_RECORDS=subgroup MW2_DEBUG_CRASH_AT=boot MW2_DUMP_FRAMES=/sdcard/frames MW2_AWAY_KEEP=120",
               "the log line names what was set, in file order, and not what the app had: " + taken);
         Check(settings::DiagnosticSwitchesLoaded() == taken, "the report's line is what was set");
         Check(settings::LoadDriverVariables(switches).find("MW2_") == std::string::npos, "the driver loader takes no MW2_ switch");
         // The allowlist itself.
-        for (const char* name : { "MW2_TRACE_LOOK", "MW2_PIXEL_RECORDS", "MW2_DEBUG_CRASH_AT", "MW2_DUMP_FRAMES",
+        for (const char* name : { "MW2_TRACE_LOOK", "MW2_PIXEL_RECORDS", "MW2_DEBUG_CRASH_AT", "MW2_DUMP_FRAMES", "MW2_AWAY_KEEP",
                                   "MW2_DUMP_TEXTURES", "MW2_TIME_RENDER", "MW2_STUTTERS", "MW2_VERTEX_TEXELS",
                                   "MW2_FORCE_LEGACY_RENDERING", "MW2_NO_SHADOW", "MW2_FORCE_BC_DECOMPRESS",
                                   "MW2_PARALLEL_PIPELINES", "MW2_BC_ROWS", "MW2_YIELD_SLEEP_US", "MW2_SLEEP0_YIELD",
