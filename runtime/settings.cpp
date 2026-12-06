@@ -74,7 +74,7 @@ namespace
 
 bool settings::IsDriverVariable(const std::string& name)
 {
-    for (const char* prefix : { "FD_", "TU_", "IR3_", "MESA_" })
+    for (const char* prefix : kDriverVariablePrefixes)
         if (StartsWith(name, prefix)) return WellFormed(name);
     return false;
 }

@@ -170,9 +170,10 @@ object LogSummary {
      * was in the middle of, and this session's lines.
      *
      * It is shared as a file (LogShare.kt). Each part has a share of at
-     * most 190,000 characters together, so no part can push another out and
+     * most 220,000 characters together, so no part can push another out and
      * the file stays one any app takes: the ends of the logs are the parts
-     * anyone reads.
+     * anyone reads. A custom driver's own error file takes the last of it
+     * where there is one ([driverErrors]).
      */
     fun whole(context: Context, sessionTail: String): String = buildString {
         append("===== report =====\n")
@@ -193,8 +194,36 @@ object LogSummary {
             append("===== ").append(name).append(" =====\n")
             append(readShared(file, most, head)).append("\n\n")
         }
+        append(driverErrors(context.getExternalFilesDir(null)?.let { File(it, kDriverErrorsName) }))
         if (sessionTail.isNotBlank())
             append("===== this session =====\n").append(sessionTail.takeLast(40_000))
+    }
+
+    /**
+     * The file a community PanVK driver (soulexit's) writes its failed GPU jobs to
+     * when it cannot write to /sdcard/Download: in the app's external files
+     * folder. Where a game lost the graphics chip it holds the driver's own
+     * account of why.
+     */
+    internal const val kDriverErrorsName = "panvk_errors.txt"
+
+    /** How much of that file the report carries: its last 32 KB. */
+    internal const val kDriverErrorsMost = 32 * 1024
+
+    /**
+     * [file]'s section of the report: a heading and the last [kDriverErrorsMost]
+     * bytes of it, from the start of a line, or "" where there is no such file
+     * or nothing in it -- the report is then what it was without this.
+     */
+    internal fun driverErrors(file: File?): String {
+        if (file == null || !file.isFile) return ""
+        val size = file.length()
+        var text = file.readTextTail(kDriverErrorsMost)
+        if (size > kDriverErrorsMost) text = text.substringAfter('\n', "")
+        if (text.isBlank()) return ""
+        val heading = if (size > kDriverErrorsMost) "$kDriverErrorsName, the driver's own error file: the last ${kDriverErrorsMost / 1024} KB of ${size / 1024} KB"
+        else "$kDriverErrorsName, the driver's own error file"
+        return "===== $heading =====\n" + text.trimEnd('\n') + "\n\n"
     }
 
     /**

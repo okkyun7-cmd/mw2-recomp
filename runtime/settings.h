@@ -15,13 +15,19 @@ namespace settings
     std::string Load(const std::filesystem::path& file);
 
     // The graphics driver's own variables (Mesa's FD_DEV_FEATURES, TU_DEBUG,
-    // IR3_SHADER_DEBUG, MESA_*) from a file of NAME=value lines, set the way
-    // Load sets a switch and returning what it set. Only names that start
-    // FD_, TU_, IR3_ or MESA_ are taken; the file's other lines are left
+    // IR3_SHADER_DEBUG, MESA_*, and a community PanVK's PANVK_*, PAN_* and
+    // BIFROST_*) from a file of NAME=value lines, set the way Load sets a
+    // switch and returning what it set. Only names that start with one of
+    // kDriverVariablePrefixes are taken; the file's other lines are left
     // alone, as are blank values, comments (#) and a variable the
     // environment already has. The Android app reads the game folder's .env
     // with this: a player cannot start the process with variables of its own.
     std::string LoadDriverVariables(const std::filesystem::path& file);
+
+    // The one list of what a driver's variable may start with: what
+    // LoadDriverVariables takes from the .env, and what the log and the
+    // report say the driver was opened with (android/driver.cpp).
+    inline constexpr const char* kDriverVariablePrefixes[] = { "FD_", "TU_", "IR3_", "MESA_", "PANVK_", "PAN_", "BIFROST_" };
 
     // Whether a name is one of those LoadDriverVariables takes.
     bool IsDriverVariable(const std::string& name);

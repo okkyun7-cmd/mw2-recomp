@@ -816,4 +816,8 @@
     <string name="graphics_check_title">Ten telefon nie uruchomi gry</string>
     <string name="graphics_check_message">Żadne ustawienie ani inny sterownik grafiki nie doda tego, czego tu potrzebuje renderer gry. Gry wymagają Snapdragona 865 lub lepszego albo Mali-G57 lub nowszego.\n\nUkład graficzny: %1$s\nSterownik: %2$s\nBrakuje: %3$s\n\nJeśli uważasz, że to błąd, dotknij Kontynuuj mimo to.</string>
     <string name="graphics_check_continue">Kontynuuj mimo to</string>
+    <string name="device_lost_message">Sterownik %1$s utracił układ graficzny.\nWybierz inny sterownik albo wbudowany sterownik telefonu: Pomoc i ustawienia › Sterownik grafiki.\n\nGra została zamknięta, ponieważ sterownik zresetował układ, gdy gra rysowała, a nic, co zostało do niego wysłane później, nie mogło się zakończyć. To nie jest wbudowany sterownik telefonu; inny może zachowywać się inaczej.</string>
+    <string name="device_lost_message_own">Gra została zamknięta, ponieważ sterownik grafiki utracił układ graficzny: sterownik zresetował układ, gdy gra rysowała, a nic, co zostało do niego wysłane później, nie mogło się zakończyć.\n\nUżywany był wbudowany sterownik telefonu.</string>
+    <string name="driver_status_lost">Utracił układ graficzny w grze na tym telefonie</string>
+    <string name="driver_status_lost_times">Utracił układ graficzny w grze na tym telefonie (×%1$d)</string>
 </resources>

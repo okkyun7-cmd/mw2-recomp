@@ -813,4 +813,8 @@
     <string name="graphics_check_title">Ponsel ini tidak bisa menjalankan game</string>
     <string name="graphics_check_message">Tidak ada pengaturan atau driver grafis lain yang bisa menambahkan apa yang dibutuhkan renderer game di sini. Game ini membutuhkan Snapdragon 865 atau lebih baik, atau Mali-G57 atau lebih baru.\n\nChip grafis: %1$s\nDriver: %2$s\nTidak ada: %3$s\n\nJika Anda merasa ini keliru, ketuk Lanjutkan saja.</string>
     <string name="graphics_check_continue">Lanjutkan saja</string>
+    <string name="device_lost_message">Driver %1$s kehilangan chip grafis.\nPilih driver lain, atau driver bawaan ponsel: Bantuan dan pengaturan › Driver grafis.\n\nGame ditutup karena driver mereset chip itu saat game sedang menggambar, dan tidak ada perintah yang dikirim setelahnya yang bisa selesai. Ini bukan driver bawaan ponsel; driver lain mungkin berperilaku berbeda.</string>
+    <string name="device_lost_message_own">Game ditutup karena driver grafis kehilangan chip grafis: driver mereset chip itu saat game sedang menggambar, dan tidak ada perintah yang dikirim setelahnya yang bisa selesai.\n\nDriver yang dipakai adalah driver bawaan ponsel.</string>
+    <string name="driver_status_lost">Kehilangan chip grafis di dalam game di ponsel ini</string>
+    <string name="driver_status_lost_times">Kehilangan chip grafis di dalam game di ponsel ini (×%1$d)</string>
 </resources>

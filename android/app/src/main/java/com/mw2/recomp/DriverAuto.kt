@@ -346,6 +346,7 @@ object DriverAuto {
         if (prefs.driverVerdictsKey != key) {
             prefs.driverVerdicts = emptyMap()
             prefs.driverForms = emptyMap()
+            prefs.driverLostDevices = emptyMap()
             prefs.driverUnsettled = emptyMap()
             prefs.driverVerdictsKey = key
         }
@@ -459,6 +460,37 @@ object DriverAuto {
             choice.entry == null || store.ofCatalog(choice.entry, prefs) != null
         } ?: return null
         return ready.entry?.let { store.ofCatalog(it, prefs) } to ready.id
+    }
+
+    /**
+     * What the launcher is to tell the player of a lost device, and for which run.
+     * Null both when no run ended that way and when the player was told already.
+     */
+    class LostTold(val key: String, val message: String)
+
+    /**
+     * After a run that ended because the graphics driver lost the Vulkan device
+     * (DeviceLost): counted against the driver the run was on, once
+     * ([Prefs.deviceLostCounted]), and its message for the player, until the
+     * launcher has shown it ([Prefs.deviceLostTold], set by the dialog that shows it).
+     * Written down only: the driver's verdict stays and nothing is switched or
+     * refused for it, since a lost device may be a one-off or this app's renderer
+     * on a sound driver.
+     */
+    fun afterLostDevice(context: Context, prefs: Prefs): LostTold? = synchronized(lock) {
+        val marker = DeviceLost.read(context) ?: return@synchronized null
+        val catalog = catalog(context)
+        val who = DeviceLost.who(marker, prefs.driverRuns, current(context, prefs, catalog).second)
+        if (marker.key != prefs.deviceLostCounted) {
+            prefs.deviceLostCounted = marker.key
+            val lost = prefs.noteLostDevice(who.id)
+            log(context, "the run of pid ${marker.pid} on ${who.id} ended because the graphics driver lost the Vulkan device" +
+                " (${marker.device}, ${marker.driver.ifEmpty { marker.opened }}), $lost on this driver on this phone; the driver is not struck out for it")
+        }
+        if (marker.key == prefs.deviceLostTold) return@synchronized null
+        val store = DriverStore(context)
+        val name = store.list().firstOrNull { store.idOf(it, prefs, catalog) == who.id }?.name ?: who.id.removePrefix("dir:")
+        LostTold(marker.key, DeviceLost.message(context, who.own, name))
     }
 
     /**

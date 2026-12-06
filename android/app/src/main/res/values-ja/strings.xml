@@ -813,4 +813,8 @@
     <string name="graphics_check_title">この端末ではゲームを実行できません</string>
     <string name="graphics_check_message">どの設定でも、別のグラフィックドライバーでも、ゲームのレンダラーが必要とするものは補えません。ゲームの動作にはSnapdragon 865以上、またはMali-G57以降が必要です。\n\nグラフィックチップ：%1$s\nドライバー：%2$s\n不足：%3$s\n\n判定が誤りだと思う場合は「そのまま続ける」をタップしてください。</string>
     <string name="graphics_check_continue">そのまま続ける</string>
+    <string name="device_lost_message">グラフィックドライバー %1$s がグラフィックチップを見失いました。\nヘルプと設定 › グラフィックドライバー で、別のドライバー、または端末内蔵のドライバーを選んでください。\n\nゲームの描画中にドライバーがチップをリセットし、それ以降に送った処理は完了しなくなったため、ゲームが終了しました。これは端末内蔵のドライバーではありません。別のドライバーなら動作が変わるかもしれません。</string>
+    <string name="device_lost_message_own">グラフィックドライバーがグラフィックチップを見失ったため、ゲームが終了しました。ゲームの描画中にドライバーがチップをリセットし、それ以降に送った処理は完了しなくなりました。\n\n使われていたのは端末内蔵のドライバーです。</string>
+    <string name="driver_status_lost">この端末で、ゲーム中にグラフィックチップを見失いました</string>
+    <string name="driver_status_lost_times">この端末で、ゲーム中にグラフィックチップを見失いました（×%1$d）</string>
 </resources>

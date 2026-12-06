@@ -739,12 +739,21 @@ add_test(NAME blank-locked-rate COMMAND blank-locked-rate-test)
 # ---- the graphics driver's variables from a game folder's .env ---------------
 # settings::LoadDriverVariables (runtime/settings.cpp): the Android app's only
 # way to give Turnip an FD_DEV_FEATURES or a TU_DEBUG. FD_, TU_, IR3_ and MESA_
-# names only; the environment's own value wins; no MW2_ switch, no LD_PRELOAD.
+# names, and a community PanVK's PANVK_, PAN_ and BIFROST_; the environment's own value wins; no MW2_ switch, no LD_PRELOAD.
 add_executable(driver-variables-test
     "${CMAKE_CURRENT_SOURCE_DIR}/driver_variables_test.cpp"
     "${MW2_RUNTIME}/settings.cpp")
 target_include_directories(driver-variables-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME driver-variables COMMAND driver-variables-test)
+
+# ---- the key that loses the Vulkan device on purpose --------------------------
+# MW2_DEBUG_LOSE_DEVICE=<seconds> (runtime/gpu/vulkan/lose_device.h): off unless
+# it is a number of seconds, 0 a value and not off, a misspelt one never loses
+# the device, and the loss begins at its second and stays begun.
+add_executable(lose-device-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/lose_device_test.cpp")
+target_include_directories(lose-device-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME lose-device COMMAND lose-device-test)
 
 # ---- the field of view where the aim assist keeps the turn rate's scale ----
 # Black Ops' two executables (runtime/field_of_view.cpp with their entries of

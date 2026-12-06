@@ -27,6 +27,8 @@
 #include "android.h"
 #include "../env.h"
 #include "../log.h"
+#include "../kernel/durable.h"
+#include "../settings.h"
 
 #include <dlfcn.h>
 #include <cerrno>
@@ -37,6 +39,7 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <ctime>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -217,7 +220,8 @@ namespace
     }
 
     // The variables Mesa's drivers read (Turnip takes TU_DEBUG as its first
-    // instance is made and FD_DEV_FEATURES as it reads the device's table),
+    // instance is made and FD_DEV_FEATURES as it reads the device's table; a
+    // PanVK build reads PANVK_*, PAN_* and BIFROST_*: settings.h has the list),
     // as the process holds them just before the driver is opened: what the
     // driver will find, whichever way they got here (the game folder's .env,
     // MW2_DRIVER_ENV, KeepTurnipOffUbwcOnAdreno6). Logged, and kept for the
@@ -229,13 +233,10 @@ namespace
         for (char** at = environ; at && *at; ++at)
         {
             const char* entry = *at;
-            for (const char* prefix : { "FD_", "TU_", "IR3_", "MESA_" })
-            {
-                if (std::strncmp(entry, prefix, std::strlen(prefix)) != 0) continue;
-                if (!all.empty()) all += ' ';
-                all += entry;
-                break;
-            }
+            const char* equals = std::strchr(entry, '=');
+            if (!equals || !settings::IsDriverVariable(std::string(entry, equals))) continue;
+            if (!all.empty()) all += ' ';
+            all += entry;
         }
         g_variables = all;
         if (!all.empty()) LOGI("driver: the environment Turnip is opened in holds %s", all.c_str());
@@ -287,6 +288,23 @@ void android::driver::Select(const char* directory, const char* libraryName)
 }
 
 const std::string& android::driver::Description() { return g_description; }
+
+void android::driver::NoteDeviceLost(const std::string& device, const std::string& driver)
+{
+    // One line a fact, and no line break inside one: DeviceLost.parse reads it.
+    const auto line = [](const std::string& text) {
+        std::string one = text;
+        for (char& c : one) if (c == '\n' || c == '\r') c = ' ';
+        return one;
+    };
+    // The time as well as the process: a process number comes round again.
+    const std::string text = "pid=" + std::to_string(int(getpid())) + "\ntime=" + std::to_string(static_cast<long long>(std::time(nullptr))) +
+                             "\ndevice=" + line(device) + "\ndriver=" + line(driver) +
+                             "\nopened=" + line(g_description) + "\nfellback=" + (g_customFailed ? "1" : "0") + "\n";
+    const std::string path = GetPaths().files + "/device-lost.txt";
+    if (!kernel::WriteFileAtomically(path, text.data(), text.size()))
+        LOGE("driver: the lost device could not be written to %s; the launcher will not say why the game closed", path.c_str());
+}
 bool android::driver::CustomDriverFailed() { return g_customFailed; }
 const std::string& android::driver::Variables() { return g_variables; }
 

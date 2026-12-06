@@ -356,13 +356,16 @@ class DriverActivity : AppCompatActivity() {
 
     /** What this phone found out about a driver, in the player's language, or "". */
     private fun verdictText(id: String): String {
-        val verdict = prefs.driverVerdicts[id] ?: return ""
-        return when {
+        val verdict = prefs.driverVerdicts[id]
+        val seen = when {
+            verdict == null -> ""
             verdict == "good" -> getString(R.string.driver_status_good)
             verdict == "ok" -> getString(R.string.driver_status_ok)
             verdict.startsWith("fail") -> getString(R.string.driver_status_failed, verdict.removePrefix("fail:").trim())
             else -> ""
         }
+        // A driver that drew the game and then lost the graphics chip in one is not shown as plainly good.
+        return listOf(seen, DeviceLost.statusLine(this, prefs.driverLostDevices[id] ?: 0)).filter { it.isNotEmpty() }.joinToString("\n")
     }
 
     /** The system's driver, every unpacked one, then what the catalog has for this chip. */
