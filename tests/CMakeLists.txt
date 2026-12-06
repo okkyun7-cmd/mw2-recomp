@@ -746,6 +746,15 @@ add_executable(driver-variables-test
 target_include_directories(driver-variables-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME driver-variables COMMAND driver-variables-test)
 
+# ---- the key that loses the Vulkan device on purpose --------------------------
+# MW2_DEBUG_LOSE_DEVICE=<seconds> (runtime/gpu/vulkan/lose_device.h): off unless
+# it is a number of seconds, 0 a value and not off, a misspelt one never loses
+# the device, and the loss begins at its second and stays begun.
+add_executable(lose-device-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/lose_device_test.cpp")
+target_include_directories(lose-device-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME lose-device COMMAND lose-device-test)
+
 # ---- the field of view where the aim assist keeps the turn rate's scale ----
 # Black Ops' two executables (runtime/field_of_view.cpp with their entries of
 # runtime/title.h) against stand-ins for the title's three functions: the

@@ -6,6 +6,7 @@
 #include "../../platform.h"
 #include "../../report.h"
 #include "parallel_pipelines.h"
+#include "lose_device.h"
 #include "pipeline_cache_rules.h"
 
 #ifndef MW2_HAVE_VULKAN
@@ -214,12 +215,49 @@ namespace
 
 }
 
-namespace { std::atomic<void (*)(const char*)> g_deviceLost{ nullptr }; }
+namespace
+{
+    std::atomic<void (*)(const char*)> g_deviceLost{ nullptr };
 
-void vk::pipeline::OnDeviceLost(void (*handler)(const char*)) { g_deviceLost = handler; }
+    // MW2_DEBUG_LOSE_DEVICE (lose_device.h): the seconds it names, and the steady
+    // clock's nanoseconds when the renderer said it was ready (OnDeviceLost); 0
+    // while there is nothing to count from, which is also the key unset.
+    double g_loseAfter = -1.0;
+    std::atomic<int64_t> g_loseFrom{ 0 };
+
+    int64_t SteadyNanoseconds()
+    {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    bool LosingDevice()
+    {
+        const int64_t from = g_loseFrom.load(std::memory_order_acquire);
+        return from != 0 && vk::lose_device::Begun(g_loseAfter, double(SteadyNanoseconds() - from) / 1e9);
+    }
+}
+
+void vk::pipeline::OnDeviceLost(void (*handler)(const char*))
+{
+    g_deviceLost = handler;
+    // The clock of MW2_DEBUG_LOSE_DEVICE starts where the run can end by itself.
+    const double after = lose_device::ParseSeconds(env::Text("MW2_DEBUG_LOSE_DEVICE"));
+    if (!handler || after < 0.0) return;
+    g_loseAfter = after;
+    g_loseFrom.store(SteadyNanoseconds(), std::memory_order_release);
+    LOGW("vulkan: MW2_DEBUG_LOSE_DEVICE=%g: the device is lost %g seconds from now, on purpose", after, after);
+}
 
 bool vk::pipeline::Failed(int vkResult, const char* where)
 {
+    if (vkResult == VK_SUCCESS && LosingDevice())
+    {
+        static std::atomic<bool> said{ false };
+        if (!said.exchange(true))
+            LOGW("vulkan: MW2_DEBUG_LOSE_DEVICE: from here (%s) the driver's answers are VK_ERROR_DEVICE_LOST, on purpose", where);
+        vkResult = VK_ERROR_DEVICE_LOST;
+    }
     if (vkResult == VK_SUCCESS) return false;
     if (vkResult == VK_ERROR_DEVICE_LOST)
     {
