@@ -23,11 +23,8 @@ object DisplayRate {
         val target = limit.toFloat()
         attributes.preferredRefreshRate = target
         if (display != null) {
-            val modes = display.supportedModes.filter { it.refreshRate + 1f >= target }
-            val mode = modes
-                .filter { kotlin.math.abs(it.refreshRate / target - Math.round(it.refreshRate / target)) < 0.03f }
-                .minByOrNull { it.refreshRate }
-                ?: modes.minByOrNull { it.refreshRate }
+            val rate = FrameRates.modeRate(display.supportedModes.map { it.refreshRate }, target)
+            val mode = display.supportedModes.firstOrNull { it.refreshRate == rate }
             if (mode != null) attributes.preferredDisplayModeId = mode.modeId
         }
         window.attributes = attributes

@@ -1210,10 +1210,19 @@ The display's rate is its mode's (`frame_rate::DisplayHz`), which chooses the
 pacing; its period is measured from the presents reaching the screen where
 the mode does not give it exactly, and logged once it has settled (`vulkan:
 the display's blank measures ...`). On Android the surface votes for the
-limit as the display's rate (`ANativeWindow_setFrameRate`, Android 11 on),
-beside the window's preferred mode, and the app's display listener passes
-every mode change on: the system may refuse 120 or take it back for the
-battery or the heat, and the pacing follows.
+rate of the mode the limit is shown at (`ANativeWindow_setFrameRate`, Android
+11 on; `frame_rate::ModeRate`, the rule of the app's `DisplayRate.request`,
+from `MW2_DISPLAY_MODES`: 120 for a limit of 90 on a panel with 60 and 120 Hz
+modes, 60 for 45), beside the window's preferred mode, and the app's display
+listener passes every mode change on: the system may refuse 120 or take it
+back for the battery or the heat, and the pacing follows. The vote is not the
+limit itself: a vote of 90 scores the 60 and the 120 Hz mode alike in
+SurfaceFlinger (Android 13: an explicit vote of a rate between two modes is
+shown at 60 on one and at every second blank on the other), and a tie goes to
+the slower mode, so which of the two the panel stood at depended on what the
+app's other layers had just drawn: an AYN Thor (Adreno 740) started
+Advanced Warfare at a limit of 90 on 60 Hz in about 1 start in 10 and flipped
+between the two modes every second and a half for the first minute.
 
 `MW2_STUTTERS` and the report count against the display's blank at any rate:
 a frame is due every blank, or every second one where the limit is half the
