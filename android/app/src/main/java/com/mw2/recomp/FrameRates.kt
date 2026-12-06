@@ -71,7 +71,7 @@ object FrameRates {
      * else the slowest that is fast enough; null where none is.
      */
     fun modeRate(modes: List<Float>, target: Float): Float? {
-        val fast = modes.filter { it + 1f >= target }
+        val fast = modes.filter { it >= target * 0.97f }
         return fast.filter { kotlin.math.abs(it / target - Math.round(it / target)) < 0.03f }.minOrNull() ?: fast.minOrNull()
     }
 

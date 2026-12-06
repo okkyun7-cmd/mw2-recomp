@@ -113,7 +113,7 @@ namespace frame_rate
         uint32_t evenly = 0, fast = 0;
         for (const uint32_t mode : modes)
         {
-            if (mode + 1 < asked) continue;
+            if (double(mode) < double(asked) * 0.97) continue;
             if (!fast || mode < fast) fast = mode;
             const double times = double(mode) / double(asked);
             if (std::fabs(times - std::round(times)) < 0.03 && (!evenly || mode < evenly)) evenly = mode;

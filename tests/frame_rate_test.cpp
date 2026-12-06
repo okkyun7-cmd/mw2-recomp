@@ -68,13 +68,15 @@ int main()
     // The mode a limit is shown at (ModeRate), as the app asks the system for it (FrameRatesTest.kt): the surface
     // votes for this and not for the limit. 90 is the one that matters: on 60 and 120 Hz modes it is scored alike
     // by both (and a tie goes to the slower), where 120 is not.
-    const std::vector<uint32_t> thor = { 60, 120 }, k56 = { 60 }, three = { 60, 90, 120 };
+    const std::vector<uint32_t> thor = { 60, 120 }, k56 = { 60 }, three = { 60, 90, 120 }, near = { 60, 118 };
     struct Mode { const std::vector<uint32_t>* modes; uint32_t asked, mode; };
     const Mode modes[] = {
         { &thor, 120, 120 }, { &thor, 90, 120 }, { &thor, 60, 60 }, { &thor, 45, 60 }, { &thor, 30, 60 },
         { &thor, 25, 60 }, { &thor, 20, 60 }, { &thor, 144, 144 }, { &thor, 0, 0 },
         { &k56, 60, 60 }, { &k56, 45, 60 }, { &k56, 30, 60 }, { &k56, 90, 90 }, { &k56, 120, 120 },
         { &three, 90, 90 }, { &three, 120, 120 }, { &three, 45, 90 }, { &three, 60, 60 }, { &three, 30, 60 },
+        // A panel that calls itself 120 and runs at 118.4 (the rounded 118): 3% under counts, as Mode() does.
+        { &near, 120, 118 }, { &near, 90, 118 }, { &near, 60, 60 },
     };
     for (const Mode& m : modes)
         Check(frame_rate::ModeRate(m.asked, *m.modes) == m.mode,

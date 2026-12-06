@@ -52,6 +52,8 @@ class FrameRatesTest {
         assertEquals(90f, FrameRates.modeRate(listOf(60f, 90f, 120f), 90f))
         // The panel's 118.4 is a 120, and the limit of 120 is shown at it.
         assertEquals(118.4f, FrameRates.modeRate(listOf(60f, 118.4f), 120f))
+        assertEquals(59.94f, FrameRates.modeRate(listOf(59.94f, 119.88f), 60f))
+        assertEquals(119.88f, FrameRates.modeRate(listOf(59.94f, 119.88f), 90f))
         // Faster than any mode: none.
         assertEquals(null, FrameRates.modeRate(k56, 90f))
     }
