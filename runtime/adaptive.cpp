@@ -57,6 +57,8 @@ namespace
         bool started = false, lastWasWorld = false;
         // away::Spells() at the last frame: a change says the game was away since.
         unsigned spells = 0;
+        // away::Paused() at the last frame: a frame taken while away starts no interval of play.
+        bool lastAway = false;
         Clock::time_point first, began, last;
         uint64_t playNs = 0;
         uint32_t intervals = 0, frames = 0, sinceClock = 0;
@@ -250,7 +252,8 @@ void adaptive::Frame(bool world, const Scene& scene)
     // movie between two of them says nothing of what the device sustains, and
     // neither does a spell away between two of them (adaptive_play.h).
     const unsigned spells = away::Spells();
-    if (adaptive::IntervalIsPlay(world, w.lastWasWorld, w.spells, spells, away::Paused()))
+    const bool awayNow = away::Paused();
+    if (adaptive::IntervalIsPlay(world, w.lastWasWorld, w.spells, spells, w.lastAway, awayNow))
     {
         const auto took = now - w.last;
         w.playNs += uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(took).count());
@@ -258,6 +261,7 @@ void adaptive::Frame(bool world, const Scene& scene)
         if (w.timed < std::size(w.frameMs)) w.frameMs[w.timed++] = std::chrono::duration<float, std::milli>(took).count();
     }
     w.spells = spells;
+    w.lastAway = awayNow;
     w.lastWasWorld = world;
     w.last = now;
     w.frames++;

@@ -13,15 +13,24 @@
 // a second, not 120: 10 s at 0 frames a second"). A game kept for other
 // players while it is away runs ten frames a second that nobody draws, which
 // say as little of what the device sustains.
+//
+// The frame loop is held in the gate, but the frames already on their way when
+// it closes are finished after it has, and a frame taken while the game is
+// away starts an interval like any other: the first frame back ends it with
+// the gate open and the closings counted alike (an AYN Thor, Advanced Warfare's
+// campaign, a 64 s screen-off: "held to 30 frames a second, not 120: 10 s at 2
+// frames a second" 19 ms after the wake). An interval whose first frame was
+// taken away is not play either.
 
 #include <cstdint>
 
 namespace adaptive
 {
     // `spellsThen` and `spellsNow`: away::Spells() at the frame before and at
-    // this one; `awayNow`: away::Paused() at this one.
-    constexpr bool IntervalIsPlay(bool world, bool lastWasWorld, unsigned spellsThen, unsigned spellsNow, bool awayNow)
+    // this one; `awayThen` and `awayNow`: away::Paused() at each of them.
+    constexpr bool IntervalIsPlay(bool world, bool lastWasWorld, unsigned spellsThen, unsigned spellsNow, bool awayThen,
+                                  bool awayNow)
     {
-        return world && lastWasWorld && spellsThen == spellsNow && !awayNow;
+        return world && lastWasWorld && spellsThen == spellsNow && !awayThen && !awayNow;
     }
 }
