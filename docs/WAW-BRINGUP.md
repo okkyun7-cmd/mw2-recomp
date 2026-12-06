@@ -302,8 +302,21 @@ Little Resistance's landing run (a scripted view, daylight).
    116.5 frames a second over five runs against 112.8 over three without,
    and a third to a fifth of the time under 108 (the table above). The
    main thread's own wait for its jobs (sub_8242CDC8) still goes round;
-   other waits before a worker sleeps (20, 500 microseconds) and the
-   multiplayer's executable were not measured.
+   other waits before a worker sleeps (20, 500 microseconds) were not
+   measured.
+   The multiplayer's executable has the same loop (sub_82413120 calls
+   sub_82412E58 for ever; the lap, the add function sub_824131C0 and the
+   queues at 0x85FEBD00 are the campaign's, found by their instructions,
+   `runtime/title.h`) and had no hook: held with the screen off, both workers
+   took 99% of a core each (199% of the game's process on the AYN Thor, in a
+   match with bots and in the menu after it). Its lap's first line now holds
+   them while the game is held (`runtime/waw_job_wait.cpp`,
+   `tests/waw_job_wait_test.cpp`); the idle wait stays off there, so in play
+   they go round as before: 85% of a core each in a match with bots (84.8 and
+   84.8 over 12 s) and 87% each in its menu, two cores of heat for every
+   multiplayer player. A sleeping wait there would have to end at the same
+   place the campaign's does (`T_Job_Add`'s count of entries), and was not
+   measured.
 4. Done: the launcher's report target is World at War's own repository
    and form option (`launcher/report.cpp`, compiled with this title's
    defines; the repository is private until the owner releases it).

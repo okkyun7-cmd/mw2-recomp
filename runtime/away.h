@@ -6,8 +6,8 @@
 // runtime that runs the title stops at the gate while it is closed (Wait), so
 // a game left in the background uses no processor: the frame loop once a
 // frame (VdSwap), the mixer once a mixer frame, the ring consumer and the
-// blank timer when idle, and every thread of the title's that runs out a
-// wait's time, sleeps or yields (kernel::HoldWhileAway). Modern Warfare 3's
+// blank timer when idle, and every thread of the title's that comes back from
+// a wait, sleeps or yields (kernel::HoldWhileAway). Modern Warfare 3's
 // multiplayer took 240% of an AYN Thor's behind another app, rendering frames
 // nobody saw.
 //

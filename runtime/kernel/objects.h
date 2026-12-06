@@ -121,12 +121,16 @@ namespace kernel
     void Yield();
 
     // The game is away (runtime/away.h: an Android app not in front, or a
-    // desktop test's MW2_PAUSE_AT): a title's thread that waited and ran out
-    // of time, slept or yielded is held here until it is back. With the
+    // desktop test's MW2_PAUSE_AT): a title's thread that waited, however the
+    // wait ended, slept or yielded is held here until it is back. With the
     // frame loop held at VdSwap, the threads that poll for it would spin on:
     // a title's main thread polled its renderer's event with no timeout at
-    // a whole core (away::WaitWhilePaused). A game with other players in it
-    // is not held (away::OnlineWithOthers). Otherwise it returns at once.
+    // a whole core (away::WaitWhilePaused); and one that waits for a timer
+    // of its own that is signalled every 10 ms never runs out of time (Modern
+    // Warfare 2's audio update, 9% of a core). A game with other players in it
+    // is not held (away::OnlineWithOthers). Otherwise it returns at once. The
+    // wait imports call it after every wait (sync_objects.cpp); Wait does not:
+    // its other callers are the runtime's own (sync.cpp, threads.cpp).
     void HoldWhileAway();
 
     uint32_t InsertHandle(std::shared_ptr<Object> object, const char* creatorThread = nullptr, uint32_t creatorLr = 0);

@@ -1345,6 +1345,19 @@
 #define T_DATA_EffectLimitShare   0x82B57084u
 // What the last frame's query around the effects' draw list counted.
 #define T_DATA_EffectLimitPixels  0x85DBB9D4u
+// The job system (waw_job_wait.cpp), the campaign's below. The multiplayer's
+// worker thread (sub_82413120) calls T_Job_WorkerLap for ever, as the
+// campaign's (sub_8242CEA0) does, and its 27 queues are the same: the two
+// functions below are the campaign's sub_8242CBD8 and sub_8242CF40, each the
+// only function of the multiplayer's with the same instructions, and the
+// queues' base is where the lap and T_Job_Add both put it (0x85FF0000 less
+// 17152; the campaign's is 0x84E72880).
+#define T_Job_WorkerLap        82412E58
+#define T_Job_Add              824131C0
+#define T_JOB_QUEUES           0x85FEBD00u
+#define T_JOB_QUEUE_COUNT      27u
+#define T_JOB_QUEUE_BYTES      128u
+#define T_JOB_QUEUE_READY      16u
 
 #elif defined(WAW_TITLE)
 
@@ -3967,8 +3980,11 @@
 // before it waits for an entry to be added, in microseconds; 0 never waits,
 // as on the console, where each worker has a hardware thread to itself
 // (waw_job_wait.cpp; MW2_JOB_IDLE_WAIT_US says otherwise). On a phone only,
-// where the title's threads outnumber the fast cores.
-#if defined(T_Job_WorkerLap) && defined(__ANDROID__)
+// where the title's threads outnumber the fast cores, and in the campaign's
+// executable, where it was measured: the multiplayer's workers go round as
+// they did (each took 74% of a core in a match in front on an AYN Thor) and
+// are stopped only while the game is held (the lap's first line).
+#if defined(T_Job_WorkerLap) && defined(__ANDROID__) && !defined(WAW_TITLE_MP)
 #define T_JOB_IDLE_WAIT_US     100
 #else
 #define T_JOB_IDLE_WAIT_US     0
