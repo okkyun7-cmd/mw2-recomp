@@ -109,6 +109,20 @@ namespace
             return true;
         }
     };
+
+    // A title's wait, over: held here while the game is held (kernel::HoldWhileAway), however it ended. The
+    // pause gate held a thread only where its wait ran out of time, so a thread that waits for a timer or an
+    // event that is signalled before that never reached it: Modern Warfare 2's audio update (guest thread 4,
+    // sub_82378378) waits on a waitable timer of 10 ms, which the runtime's timer thread signals whatever the
+    // gate does, and went round at 9% of a core with the screen off. The runtime's own waits (sync.cpp's
+    // critical sections, threads.cpp's start gate) are not a title's loop and are not held. A game kept for
+    // the others (away::Keep, Leave) is not held at all.
+    uint32_t GuestWait(Dispatcher* const* objects, uint32_t count, bool all, const int64_t* timeout)
+    {
+        const uint32_t result = Wait(objects, count, all, timeout);
+        HoldWhileAway();
+        return result;
+    }
 }
 
 PPC_FUNC(__imp__NtCreateEvent)
@@ -239,7 +253,7 @@ PPC_FUNC(__imp__NtWaitForSingleObjectEx)
     const int64_t* timeout = ReadTimeout(ctx.r6.u32, storage);
     Blocked blocked(ctx.r3.u32, uint32_t(ctx.lr), ctx.r1.u32, timeout != nullptr);
     if (pacing::On()) { pacing::Note(pacing::kKernelWait, uint32_t(ctx.lr)); pacing::NoteCallers(ctx.r1.u32); }
-    ctx.r3.u64 = Wait(list.objects, 1, false, timeout);
+    ctx.r3.u64 = GuestWait(list.objects, 1, false, timeout);
     if (pacing::On()) pacing::Note(pacing::kKernelWaitEnd);
 }
 
@@ -302,7 +316,7 @@ PPC_FUNC(__imp__NtWaitForMultipleObjectsEx)
     const int64_t* timeout = ReadTimeout(ctx.r8.u32, storage);
     Blocked blocked(handles[0], uint32_t(ctx.lr), ctx.r1.u32, timeout != nullptr);
     if (pacing::On()) { pacing::Note(pacing::kKernelWait, uint32_t(ctx.lr)); pacing::NoteCallers(ctx.r1.u32); }
-    ctx.r3.u64 = Wait(list.objects, count, ctx.r5.u32 == 0, timeout);
+    ctx.r3.u64 = GuestWait(list.objects, count, ctx.r5.u32 == 0, timeout);
     if (pacing::On()) pacing::Note(pacing::kKernelWaitEnd);
 }
 
@@ -329,7 +343,7 @@ PPC_FUNC(__imp__KeWaitForSingleObject)
     const int64_t* timeout = ReadTimeout(ctx.r7.u32, storage);
     Blocked blocked(ctx.r3.u32, uint32_t(ctx.lr), ctx.r1.u32, timeout != nullptr);
     if (pacing::On()) { pacing::Note(pacing::kKernelWait, uint32_t(ctx.lr)); pacing::NoteCallers(ctx.r1.u32); }
-    ctx.r3.u64 = Wait(list.objects, 1, false, timeout);
+    ctx.r3.u64 = GuestWait(list.objects, 1, false, timeout);
     if (pacing::On()) pacing::Note(pacing::kKernelWaitEnd);
 }
 
@@ -351,7 +365,7 @@ PPC_FUNC(__imp__KeWaitForMultipleObjects)
     const int64_t* timeout = ReadTimeout(ctx.r9.u32, storage);
     Blocked blocked(objects[0], uint32_t(ctx.lr), ctx.r1.u32, timeout != nullptr);
     if (pacing::On()) { pacing::Note(pacing::kKernelWait, uint32_t(ctx.lr)); pacing::NoteCallers(ctx.r1.u32); }
-    ctx.r3.u64 = Wait(list.objects, count, ctx.r5.u32 == 0, timeout);
+    ctx.r3.u64 = GuestWait(list.objects, count, ctx.r5.u32 == 0, timeout);
     if (pacing::On()) pacing::Note(pacing::kKernelWaitEnd);
 }
 

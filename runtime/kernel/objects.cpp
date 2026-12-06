@@ -352,9 +352,6 @@ uint32_t kernel::Wait(Dispatcher* const* objects, uint32_t count, bool all,
             list.erase(std::find(list.begin(), list.end(), &block));
         }
     held.unlock();
-    // Only a guest thread's wait has a timeout here: the runtime's own
-    // threads wait for ever (sync.cpp, threads.cpp).
-    if (result == X_STATUS_TIMEOUT && timed) HoldWhileAway();
     // A poll -- no time to wait -- that finds nothing gives the processor to
     // a thread ready for it (T_POLL_YIELD, or T_SMALL_POLL_YIELD on the class
     // of device a title's polls were measured on, busy_waits.h;

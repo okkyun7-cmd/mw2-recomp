@@ -110,6 +110,9 @@ if(BUILD_TESTING)
     mw3_runtime_test(kernel_dpc_test runtime/kernel/dpc.cpp ${MW2_OBJECTS_SOURCES})
     mw3_runtime_test(kernel_xam_test runtime/kernel/xam.cpp ${MW2_OBJECTS_SOURCES} runtime/kernel/dirty_disc.cpp)
     mw3_runtime_test(kernel_sync_test runtime/kernel/sync.cpp ${MW2_OBJECTS_SOURCES})
+    # A title's thread that waits for a timer or an event that is signalled over and over (Modern Warfare 2's audio
+    # update on its own 10 ms timer) while the game is held: the real wait imports against a fake guest.
+    mw3_runtime_test(kernel_wait_hold_test runtime/kernel/sync_objects.cpp ${MW2_OBJECTS_SOURCES})
     # World at War's job workers while the game is held (runtime/waw_job_wait.cpp), in each of its
     # two executables, with the idle wait off (the multiplayer's, and the test's default) and on
     # (the campaign's on a phone): the real hook against a fake guest, a thread that goes round.
