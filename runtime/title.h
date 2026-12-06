@@ -1504,6 +1504,18 @@
 // once with their size (tools/port_hooks.py, 276 bytes).
 #define T_Cbuf_AddText         823481C0
 
+// The job system (jq_wait.cpp), as the campaign's below: its T_JQ_Run
+// (sub_82545308) and T_JQ_PopBatch (sub_825450A8) here, the same 195 and 152
+// instructions but for the addresses of their globals and the targets of
+// their branches, and the worker's loop that calls the first with `once` 0
+// (the campaign's sub_82545888 is sub_8259ED58). Without them a match's two
+// workers went round their batches at 92% of a core each on a K56.
+#define T_JQ_Run               8259E7D8
+#define T_JQ_PopBatch          8259E578
+#define T_JQ_BATCH_MODULE      0x0Cu
+#define T_JQ_BATCH_COUNTER     0x14u
+#define T_JQ_BATCH_VALUE       0x18u
+
 // the D3D9 library (XDK 11626, the link-time-optimised build). The one caller
 // of VdSwap.
 #define T_D3D_Present          82145CC8
@@ -1626,6 +1638,28 @@
 #define T_Scr_LinkThread       82435CC8
 #define T_DATA_ScrVariables    0x83A13780u
 #define T_DATA_ScrStrings      0x837B2E00u
+
+// The job system (jq_wait.cpp). T_JQ_Run (worker, a wait's group, once,
+// a counter to end at) pops batches with T_JQ_PopBatch (worker, group, the
+// batch out, a flag) and runs each by its module's function (the batch's
+// +0x0C the module: its name, a word, the function); a worker thread
+// (sub_82545888) calls it with `once` 0 and goes round for ever, waiting on
+// an event for a millisecond at a time only while no batch is queued at all
+// (sub_825444B8). A batch whose function answers other than 0 is put back
+// in its queue, and so is one that waits for a counter to reach a value
+// (the batch's +0x14 the counter, +0x18 the value), which the loop looks at
+// at most once in 50,000 ticks of the time base, a millisecond: either is
+// popped again at once, with no system call between. A queue is first in,
+// first out (sub_82546628 takes a batch's 0x7C bytes from its head,
+// sub_82546470 puts them at its tail), eight of them a worker, looked
+// through in their order: a batch put back is behind every batch queued
+// before it, and one queued while a worker goes round is behind the ones
+// the worker goes round.
+#define T_JQ_Run               82545308
+#define T_JQ_PopBatch          825450A8
+#define T_JQ_BATCH_MODULE      0x0Cu
+#define T_JQ_BATCH_COUNTER     0x14u
+#define T_JQ_BATCH_VALUE       0x18u
 
 // the D3D9 library (XDK 11626), not the link-time-optimised build in this
 // executable. The one caller of VdSwap.
@@ -3759,6 +3793,81 @@
 #define T_YIELD_SLEEP_US       100
 #else
 #define T_YIELD_SLEEP_US       0
+#endif
+
+// The same two, and two more, for the titles whose busy waits were measured
+// on one class of device only: a Mali of one or two shader cores, which is
+// the K56 (Unisoc T620: two Cortex-A75 and six Cortex-A55, a Mali-G57 of one
+// core) the K56 contest of December 2026 ran on (waits::SmallDevice,
+// busy_waits.h). A sleep in place of a spin is not the same wait: the
+// thread comes back up to the sleep's length, and the kernel's timer slack,
+// after what it waited for came, where the spin saw it at once -- a gain
+// where the threads outnumber the fast cores and a loss where they do not
+// (Black Ops III above, on Windows). So these are on there and nowhere
+// else until another device has been measured; MW2_POLL_YIELD,
+// MW2_YIELD_SLEEP_US, MW2_SLEEP0_YIELD and MW2_JQ_WAIT_US say otherwise on
+// any device (docs/switches.md).
+//
+// Black Ops: its render back end waits for an occlusion query's count by
+// D3DQuery's GetData and Sleep(0) in a loop (the campaign's sub_82591630,
+// the multiplayer's sub_825F33B0), its main thread and server by polling
+// an event, as Black Ops III's do, and a job worker that pops nothing
+// yields (SwitchToThread, sub_824CFF58, at the end of T_JQ_PopBatch and of
+// the worker's own wait). On a K56 the three took 77 to 88% of a core each,
+// the processor was 95% busy, and Operation 40 came at 16.4 to 17.0 frames
+// a second; with the polls and the yields sleeping they took 13 to 35%, the
+// processor was 77% busy and the chip's frame went from 58 ms to 54.5: 18.3
+// frames a second (the contest's entry c3, its own runs).
+#if defined(BO1_TITLE) && defined(__ANDROID__)
+#define T_SMALL_POLL_YIELD     2
+#else
+#define T_SMALL_POLL_YIELD     T_POLL_YIELD
+#endif
+
+// Call of Duty 4 as well: at every frame its back end reads the count of
+// the occlusion query it issued two frames before and, until that count is
+// there, goes round D3DQuery's GetData and Sleep(0) (the multiplayer's
+// sub_8213F9C0: the loop at 8213FAAC over sub_820ACA78 and sub_82101E70;
+// the campaign's sub_82108830, the same 131 instructions) -- the wait that
+// keeps it no more than two frames ahead of the graphics chip, and on a
+// K56, whose chip is what the frames wait for, 83% of a core for that one
+// thread in a match and 78% in the campaign's The Bog ("guest thread 3"),
+// on a phone that slows its fast cores and then its graphics chip as it
+// warms.
+#if (defined(BO1_TITLE) || defined(COD4_TITLE)) && defined(__ANDROID__)
+#define T_SMALL_YIELD_SLEEP_US 100
+#else
+#define T_SMALL_YIELD_SLEEP_US T_YIELD_SLEEP_US
+#endif
+
+// Whether a Sleep(0) is a yield of that kind (KeDelayExecutionThread for
+// no time, kernel/misc.cpp): in the titles whose every `Sleep(0)` was read.
+// Each is a loop that waits for another thread or the graphics chip, none
+// is in a sound, input or network routine. Call of Duty 4 has four, the
+// same in both executables (the multiplayer's addresses): the occlusion
+// query's above; two in sub_8215B6A0, for a count to reach four and for an
+// event; one in sub_821B2F70, while an overlapped call of the system's is
+// still pending (997). Black Ops has three: the query's (sub_82591630),
+// the pending call's (sub_823C0B00) and the retry of a compare-and-swap in
+// its job system (sub_82543920). Where the sleep is 0 a Sleep(0) is the
+// plain yield it always was, whatever this says. Black Ops III is not
+// among them: its yields sleep on every phone, and what its Sleep(0) loops
+// are has not been read.
+#if defined(BO1_TITLE) || defined(COD4_TITLE)
+#define T_SLEEP0_YIELDS        1
+#else
+#define T_SLEEP0_YIELDS        0
+#endif
+
+// How long a job worker sleeps once a lap round the batches it can do
+// nothing for (jq_wait.cpp), in microseconds; 0 never, as on the console,
+// where each worker has a hardware thread to itself. On the measured class
+// of device only (MW2_JQ_WAIT_US says otherwise).
+#define T_JQ_WAIT_US           0
+#if defined(T_JQ_PopBatch) && defined(__ANDROID__)
+#define T_SMALL_JQ_WAIT_US     200
+#else
+#define T_SMALL_JQ_WAIT_US     T_JQ_WAIT_US
 #endif
 
 // How long a job worker with nothing to take keeps going round its queues

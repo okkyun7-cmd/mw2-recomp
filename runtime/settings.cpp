@@ -104,8 +104,10 @@ bool settings::IsDiagnosticSwitch(const std::string& name)
         if (name == exact) return true;
     // What came in from the K56 contest's entry c3 in December 2026, each a
     // switch a player may be asked to turn off or on (docs/switches.md): the
-    // software decoder's rows of blocks.
-    for (const char* exact : { "MW2_BC_ROWS" })
+    // software decoder's rows of blocks, and a title's busy waits that sleep
+    // (MW2_POLL_YIELD is above).
+    for (const char* exact : { "MW2_BC_ROWS", "MW2_YIELD_SLEEP_US", "MW2_SLEEP0_YIELD", "MW2_JQ_WAIT_US", "MW2_JQ_LAPS",
+                               "MW2_JQ_GAP_US", "MW2_JQ_TRACE" })
         if (name == exact) return true;
     return false;
 }

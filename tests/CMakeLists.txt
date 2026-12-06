@@ -239,6 +239,17 @@ target_include_directories(warmup-progress-test PRIVATE "${MW2_RUNTIME}/gpu/vulk
 target_link_libraries(warmup-progress-test PRIVATE Threads::Threads)
 add_test(NAME warmup-progress COMMAND warmup-progress-test)
 
+# ---- a title's busy waits that sleep -----------------------------------------
+# Which devices a title's waits sleep on unless a switch says otherwise (the
+# class they were measured on alone, runtime/busy_waits.h), and how long a
+# job worker that sleeps where it goes round its batches keeps a new batch
+# waiting: one sleep at most, against a queue like the title's
+# (runtime/jq_laps.h).
+add_executable(busy-waits-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/busy_waits_test.cpp")
+target_include_directories(busy-waits-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME busy-waits COMMAND busy-waits-test)
+
 # ---- how much the sound sink holds beyond what the device takes at once ------
 # The mixer's lateness and the device's silences (runtime/audio_cushion.h): a
 # story movie's sound over a level loading, on two fast cores (aw-recomp#22).
