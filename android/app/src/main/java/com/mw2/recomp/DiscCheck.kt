@@ -65,6 +65,10 @@ object DiscCheck {
         0x41560914L ->
             if (install) Disc(8_738_846_720L, XGD3, "3c7bdcbf5e4674e7dbe2e2914718e3bc4c208d26b078417ef9d4211020b2e4d3")
             else Disc(8_738_846_720L, XGD3, "3a43f7a113ab8f8582bc5e017f567f4707e119d1fa48a1d8ed86d31af50bcba2")
+        // Ghosts: its Game Disc (Disc 1) and its Install Disc (Disc 2), as Advanced Warfare's two.
+        0x415608FCL ->
+            if (install) Disc(8_738_846_720L, XGD3, "1ce5744bde0531aaf96f6f25e66c15939badaebf968f16606f93b1eff6d98eef")
+            else Disc(8_738_846_720L, XGD3, "edd69dc09862de9a373f3b79d6916aa21552b4301893da0479ebd9300af74d41")
         0x4156091DL -> Disc(8_738_846_720L, XGD3, "0b991148d5c7d8e3e933b32119c7244e995c8ed1d950217c334c0d8b8f2ba2e4")
         else -> null
     }

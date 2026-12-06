@@ -76,6 +76,7 @@ class DiscCheckTest {
             0x4156081CL to (7_835_492_352L to DiscCheck.XGD2), // World at War
             0x41560855L to (7_838_695_424L to DiscCheck.XGD2), // Black Ops
             0x41560914L to (8_738_846_720L to DiscCheck.XGD3), // Advanced Warfare
+            0x415608FCL to (8_738_846_720L to DiscCheck.XGD3), // Ghosts
             0x4156091DL to (8_738_846_720L to DiscCheck.XGD3), // Black Ops III
         )
         val hashes = HashSet<String>()
@@ -90,7 +91,10 @@ class DiscCheckTest {
         val install = DiscCheck.disc(0x41560914L, install = true)!!
         assertEquals(8_738_846_720L, install.size)
         hashes += install.sha256
-        assertEquals("each disc has its own SHA-256", expected.size + 1, hashes.size)
+        val ghostsInstall = DiscCheck.disc(0x415608FCL, install = true)!!
+        assertEquals(8_738_846_720L, ghostsInstall.size)
+        hashes += ghostsInstall.sha256
+        assertEquals("each disc has its own SHA-256", expected.size + 2, hashes.size)
         assertNull(DiscCheck.disc(0x12345678L))
     }
 

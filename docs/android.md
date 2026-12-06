@@ -1352,16 +1352,9 @@ install screen's Begin):
 | Modern Warfare 3 | 8,738,846,720 | `0x2080000` | 8,704,768,000 |
 | Call of Duty 4 | 7,835,492,352 | `0xFD90000` | 7,569,612,800 |
 | Advanced Warfare (each disc) | 8,738,846,720 | `0x2080000` | 8,704,768,000 |
+| Call of Duty: Ghosts (each disc) | 8,738,846,720 | `0x2080000` | 8,704,768,000 |
 | Black Ops III | 8,738,846,720 | `0x2080000` | 8,704,768,000 |
 
-
-Call of Duty: Ghosts has no row yet: `DiscCheck.disc` answers null for its title
-(`415608FC`), so an image of its discs is held to no size and no SHA-256 (the
-dirty-disc message names no expected size, and Repair / rebuild shows no
-verdict). Both its images are 8,738,846,720 bytes (XGD3, from `0x2080000`:
-[docs/GHOSTS-BRINGUP.md](GHOSTS-BRINGUP.md#the-two-discs)); their SHA-256 is
-recorded nowhere in this repository, which a row needs, with a line for the
-title in `DiscCheckTest.everyTitleHasItsSupportedDisc`.
 
 Checked: the image's size against both layouts, at the partition's offset;
 and that every file and folder of the disc lies inside the image

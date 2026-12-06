@@ -411,9 +411,10 @@ class GameActivity : AppCompatActivity(), NativeListener {
                     val notKnown = getString(R.string.hud_not_known)
                     val cpuStr = if (cpuUsagePercent >= 0f) String.format(Locale.US, "%.0f%%", cpuUsagePercent) else notKnown
                     val parts = cachedRendererInfo.split("|")
-                    val devName = if (parts.isNotEmpty() && parts[0].isNotEmpty()) parts[0] else "Vulkan Device"
-                    val renderMode = if (parts.size > 1) parts[1] else "Vulkan 1.1 Legacy RenderPass"
-                    val tcMode = if (parts.size > 2) parts[2] else "CPU Decompress Fallback"
+                    // Empty until the renderer has its device (nativeRendererInfo): not known yet, not a guess.
+                    val devName = if (parts.isNotEmpty() && parts[0].isNotEmpty()) parts[0] else notKnown
+                    val renderMode = if (parts.size > 1) parts[1] else notKnown
+                    val tcMode = if (parts.size > 2) parts[2] else notKnown
 
                     val battStr = if (battTemp > 0f) {
                         val chg = if (isCharging) getString(R.string.hud_battery_charging, battPct)

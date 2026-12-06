@@ -957,8 +957,13 @@ MW2_NATIVE(void, nativeStats)(JNIEnv* env, jobject, jfloatArray out)
     env->SetFloatArrayRegion(out, 0, len, values.data());
 }
 
+// "device|backend|texture path" of the renderer this process runs, or "" when
+// it has none: the launcher's process has no Vulkan device (the game runs in
+// :game), where the pipeline's defaults ("none", BC off) would read as a
+// device without BC textures and a CPU decoder on every phone.
 MW2_NATIVE(jstring, nativeRendererInfo)(JNIEnv* env, jobject)
 {
+    if (!vk::pipeline::Ready()) return FromString(env, std::string());
     std::string info;
     const char* dev = vk::pipeline::DeviceName();
     info += (dev && dev[0]) ? dev : "Vulkan Device";

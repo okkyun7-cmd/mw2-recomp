@@ -180,14 +180,21 @@
                 android:layout_marginStart="8dp"
                 android:orientation="vertical">
 
+                <!-- The chosen entry's card. On a 1080p phone at about 2.4 density (a Retroid Pocket Flip 2,
+                     an AYN Thor) the right column is some 300 dp high and 3 of its 12 weights left this card
+                     a line and a half of text under its title: the text is in a ScrollView now, which
+                     shows its bar, and the card takes 4.5 weights (the entries below are a little shorter). -->
                 <LinearLayout
                     android:id="@+id/detail_card"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="3"
+                    android:layout_weight="4.5"
                     android:background="@drawable/bg_card"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="6dp">
 
                     <TextView
                         android:id="@+id/detail_title"
@@ -205,18 +212,26 @@
                         android:layout_marginTop="4dp"
                         android:background="#FF7A1A" />
 
-                    <TextView
-                        android:id="@+id/detail_text"
+                    <ScrollView
+                        android:id="@+id/detail_scroll"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:maxLines="6"
-                        android:ellipsize="end"
-                        android:text="@string/detail_default_text"
-                        android:textColor="#B9BDC4"
-                        android:textSize="11sp"
-                        android:lineSpacingExtra="2dp"
-                        android:fontFamily="sans-serif" />
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginTop="4dp"
+                        android:fadeScrollbars="false"
+                        android:scrollbars="vertical"
+                        android:overScrollMode="ifContentScrolls">
+
+                        <TextView
+                            android:id="@+id/detail_text"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/detail_default_text"
+                            android:textColor="#B9BDC4"
+                            android:textSize="11sp"
+                            android:lineSpacingExtra="2dp"
+                            android:fontFamily="sans-serif" />
+                    </ScrollView>
                 </LinearLayout>
 
                 <TextView style="@style/MenuHeading"
