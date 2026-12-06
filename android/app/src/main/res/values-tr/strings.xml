@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Bir hazır ayarın her bir ayarı tek tek: çözünürlük, kare hızı sınırı, güneş gölgeleri, çizim çarpanı, dinamik çözünürlük ve grafik sürücüsü. Birini değiştirince hazır ayar Özel olur.</string>
     <string name="section_advanced">Gelişmiş grafikler</string>
     <string name="advanced_intro">Çözünürlük, kare hızı sınırı ve güneş gölgeleri oynarken oyunun kendi menüsünden de değiştirilebilir ve hemen etkili olur. Çizim çarpanı, dinamik çözünürlük ve grafik sürücüsü oyun bir sonraki açılışında etkili olur.</string>
+    <string name="advanced_intro_mali">Kare hızı sınırı ve güneş gölgeleri oynarken oyunun kendi menüsünden de değiştirilebilir ve hemen etkili olur. Çözünürlük ölçeği (bu çipte 3D sahnenin boyutunu belirler), çizim çarpanı, dinamik çözünürlük ve grafik sürücüsü oyun bir sonraki açılışında etkili olur.</string>
     <string name="advanced_back">Grafiklere dön</string>
     <string name="resolution">Çözünürlük ölçeği: %%%1$d</string>
     <string name="resolution_hint">Görüntünün, ekran piksellerinin ne kadarıyla oluşturulduğu; ekran onu büyütür. Bu değer 60 ile 75% iken görüntü konsolun kendi görüntüsüne yakındır.</string>
+    <string name="resolution_mali">Çözünürlük ölçeği (3D sahne): %%%1$d</string>
+    <string name="resolution_hint_mali">Bu grafik çipinde (Mali) bu ayar, görüntünün tamamını değil 3D sahnenin boyutunu belirler: sahnenin çizildiği en büyük genişlik. Kaydırıcıyı oynatmadığın sürece sahne eskisi gibi çizilir: tam boyutta, yalnızca grafik çipi geciktiğinde küçülerek. Daha düşük değerler sahneyi daha küçük başlatır, en düşük 35%. Menüler ve HUD net kalır. Oyunun yeniden başlatılması gerekir.</string>
     <string name="render_scale">Render çarpanı: %1$dx</string>
     <string name="render_scale_hint">Her şeyi konsoldakinden iki ya da üç kat daha geniş ve uzun çizer; kenarlar daha keskin olur ama grafik çipinin yükü iki ila dört katına çıkar. Oyunun yeniden başlatılması gerekir.</string>
     <string name="scene">Dinamik çözünürlük: %1$s</string>
@@ -426,6 +429,7 @@
     <string name="menu_bots">Maçlarımdaki botlar</string>
     <string name="menu_bots_none">Yok</string>
     <string name="menu_resolution">Çözünürlük ölçeği</string>
+    <string name="menu_resolution_mali">Çözünürlük ölçeği (3D sahne)</string>
     <string name="menu_percent">%%%1$d</string>
     <string name="menu_sharpening">Keskinleştirme</string>
     <string name="menu_fps_limit">Kare hızı sınırı</string>

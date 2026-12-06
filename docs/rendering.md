@@ -811,6 +811,18 @@ size and the renderer draws into a part of them, from the first pixel:
   difference of a channel between the whole scene and 70% of its width is
   5.1 to 5.5 of 255, between two frames at one size 2.5 to 3.5 (the weapon
   sways and the smoke drifts at that clock too).
+- **A ceiling and the steps below 58%.** The table of steps is
+  `runtime/scene_share.h` (tested by `tests/scene_share_test.cpp`): 100, 92,
+  84, 76, 70, 64, 58 and, past the usual seven, 50, 42 and 35% (35% since the
+  Android app's Resolution scale on a Mali, whose end it is; the floor is
+  still 58 or 42, `MW2_SCENE_FLOOR`). `MW2_SCENE_CEILING=<percent>` is the
+  step the scene starts at and the most it is drawn at: the stepper goes
+  down from it and up again to it and no further, and a ceiling at or under
+  the floor takes the floor down to it, so the scene is held at the share
+  asked for. The rate's rule (`adaptive.h`) is told the steps from the
+  ceiling's, so a scene held at its ceiling is "whole" and "at its floor"
+  to it, as a fixed one is. The app gives it on a Mali for the Resolution
+  scale ([android.md](android.md#resolution-scale-on-a-mali-it-sizes-the-3d-scene)).
 
 The log says at start-up what the scene may be drawn down to and at exit
 what share of the world's frames had each size; `MW2_REPORT_SECONDS` says it

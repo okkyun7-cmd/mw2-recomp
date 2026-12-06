@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Jede Einstellung einer Voreinstellung einzeln: Auflösung, Bildratenlimit, Sonnenschatten, Render-Faktor, dynamische Auflösung und Grafiktreiber. Änderst du eine, wird die Voreinstellung zu Benutzerdefiniert.</string>
     <string name="section_advanced">Erweiterte Grafik</string>
     <string name="advanced_intro">Auflösung, Bildratenlimit und Sonnenschatten kannst du auch beim Spielen im Menü des Spiels ändern; sie wirken sofort. Render-Faktor, dynamische Auflösung und Grafiktreiber wirken beim nächsten Spielstart.</string>
+    <string name="advanced_intro_mali">Bildratenlimit und Sonnenschatten kannst du auch beim Spielen im Menü des Spiels ändern; sie wirken sofort. Auflösungsskalierung (sie bestimmt bei diesem Chip die Größe der 3D-Szene), Render-Faktor, dynamische Auflösung und Grafiktreiber wirken beim nächsten Spielstart.</string>
     <string name="advanced_back">Zurück zur Grafik</string>
     <string name="resolution">Auflösungsskalierung: %1$d%%</string>
     <string name="resolution_hint">Der Anteil der Bildschirmpixel, in dem das Bild berechnet wird; der Bildschirm vergrößert es. 60 bis 75% ist nah am Bild der Konsole.</string>
+    <string name="resolution_mali">Auflösungsskalierung (3D-Szene): %1$d%%</string>
+    <string name="resolution_hint_mali">Bei diesem Grafikchip (einer Mali) bestimmt dieser Wert die Größe der 3D-Szene und nicht die des ganzen Bildes: die größte Breite, in der die Szene gezeichnet wird. Solange du den Regler nicht bewegst, wird die Szene wie bisher gezeichnet: ganz, und nur kleiner, solange der Grafikchip nicht hinterherkommt. Niedrigere Werte starten sie kleiner, bis hinunter zu 35%. Menüs und HUD bleiben scharf. Erfordert einen Neustart des Spiels.</string>
     <string name="render_scale">Render-Multiplikator: %1$dx</string>
     <string name="render_scale_hint">Zeichnet alles zwei- oder dreimal so breit und hoch wie die Konsole, für schärfere Kanten, bei zwei- bis vierfacher Arbeit für den Grafikchip. Erfordert einen Neustart des Spiels.</string>
     <string name="scene">Dynamische Auflösung: %1$s</string>
@@ -426,6 +429,7 @@
     <string name="menu_bots">Bots in meinen Matches</string>
     <string name="menu_bots_none">Keine</string>
     <string name="menu_resolution">Auflösungsskalierung</string>
+    <string name="menu_resolution_mali">Auflösungsskalierung (3D-Szene)</string>
     <string name="menu_percent">%1$d %%</string>
     <string name="menu_sharpening">Schärfung</string>
     <string name="menu_fps_limit">Bildratenlimit</string>

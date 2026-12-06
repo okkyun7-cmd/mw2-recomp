@@ -386,6 +386,14 @@ add_executable(adaptive-test
 target_include_directories(adaptive-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME adaptive COMMAND adaptive-test)
 
+# The shares of its width the 3D scene is drawn at and the steps a run goes
+# through (runtime/scene_share.h): MW2_SCENE_SHARE, MW2_SCENE_FLOOR and
+# MW2_SCENE_CEILING, which the app's Resolution scale gives on a Mali.
+add_executable(scene-share-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/scene_share_test.cpp")
+target_include_directories(scene-share-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME scene-share COMMAND scene-share-test)
+
 # What paces a frame-rate limit (runtime/frame_rate.h): the console's blank
 # at 60, 30 and 20, the display at its own rate, the limiter for the rest.
 add_executable(frame-rate-test
