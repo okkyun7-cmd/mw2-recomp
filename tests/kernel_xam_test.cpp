@@ -1,11 +1,13 @@
 // Asset-free test of the XAM imports a title makes on its way to a menu
 // (runtime/kernel/xam.cpp): who is signed in at each controller and how it is
 // reported, the notification listeners, overlapped completion, the device
-// selector, enumerators, XamAlloc and the config settings. The sign-in screen,
-// the online service and the network layer are replaced by small fakes, so the
+// selector, enumerators, XamAlloc, the config settings and where the answer
+// to a request without an overlapped block goes. The sign-in screen, the
+// online service and the network layer are replaced by small fakes, so the
 // test sees only what the kernel side does with them. No game files are involved.
 #include "tests/fake_guest.h"
 #include "tests/fake_crash.h"
+#include "runtime/kernel/last_error.h"
 #include "runtime/friends.h"
 #include "runtime/online/service.h"
 #include "runtime/presence.h"
@@ -45,6 +47,11 @@ PPC_FUNC(__imp__XamEnumerate);
 PPC_FUNC(__imp__XamAlloc);
 PPC_FUNC(__imp__XamFree);
 PPC_FUNC(__imp__ExGetXConfigSetting);
+PPC_FUNC(__imp__XamSessionCreateHandle);
+PPC_FUNC(__imp__XamSessionRefObjByHandle);
+PPC_FUNC(__imp__XMsgStartIORequest);
+PPC_FUNC(__imp__XMsgStartIORequestEx);
+PPC_FUNC(__imp__XMsgInProcessCall);
 
 // ---- the fakes xam.cpp is linked against --------------------------------------
 namespace
@@ -529,6 +536,95 @@ namespace
         assert(uint32_t(*GuestPtr<be32>(kBuffer)) == 0 && uint16_t(*GuestPtr<be16>(kOut)) == 4);
         assert(Call(__imp__ExGetXConfigSetting, 3, 2, 0, 0, 0) == X_ERROR_SUCCESS);
     }
+
+    // ---- requests without an overlapped block ------------------------------------------------
+    // A guest thread as the kernel lays one out: r13 is its KPCR, which names its KTHREAD 256
+    // bytes in, and the thread's last error is 352 bytes into that. The title's GetLastError
+    // (the XDK's, linked into it) reads the word in place.
+    constexpr uint32_t kPcr = 0x4000, kThread = 0x5000, kLastError = kThread + 352;
+    constexpr uint32_t kSessionInfo = 0x3400, kNonce = 0x3440;
+    constexpr uint32_t kXgi = 0xFB, kSessionCreate = 0x000B0010, kSessionDelete = 0x000B0011;
+
+    uint32_t CallOnThread(PPCFunc* f, uint64_t r3 = 0, uint64_t r4 = 0, uint64_t r5 = 0, uint64_t r6 = 0, uint64_t r7 = 0)
+    {
+        PPCContext ctx;
+        ctx.r13.u64 = kPcr;
+        ctx.r3.u64 = r3; ctx.r4.u64 = r4; ctx.r5.u64 = r5; ctx.r6.u64 = r6; ctx.r7.u64 = r7;
+        f(ctx, guest::Base());
+        return uint32_t(ctx.r3.u64);
+    }
+
+    uint32_t LastErrorLeft() { return *GuestPtr<be32>(kLastError); }
+    void LeaveLastError(uint32_t error) { *GuestPtr<be32>(kLastError) = error; }
+
+    void SynchronousRequests()
+    {
+        Reset();
+        Clear(kPcr, 0x200);
+        Clear(kThread, 0x200);
+        *GuestPtr<be32>(kPcr + 256) = kThread;
+
+        // The helpers find the word, and a context no guest thread owns has none.
+        PPCContext thread, nobody;
+        thread.r13.u64 = kPcr;
+        LeaveLastError(183);
+        assert(kernel::LastError(thread) == 183 && kernel::LastError(nobody) == 0);
+        kernel::SetLastError(nobody, 5);
+        assert(LastErrorLeft() == 183);
+        kernel::SetLastError(thread, 5);
+        assert(LastErrorLeft() == 5);
+
+        // XSessionCreate, as the XDK sends it: (session object, flags, public slots, private
+        // slots, user, XSESSION_INFO out, nonce out), 28 bytes, no overlapped block.
+        assert(Call(__imp__XamSessionCreateHandle, kOut) == X_ERROR_SUCCESS);
+        const uint32_t handle = *GuestPtr<be32>(kOut);
+        assert(Call(__imp__XamSessionRefObjByHandle, handle, kOut2) == X_ERROR_SUCCESS);
+        const uint32_t session = *GuestPtr<be32>(kOut2);
+        assert(handle && session);
+        auto create = [&](uint32_t flags) {
+            const uint32_t words[7] = { session, flags, 12, 0, 0, kSessionInfo, kNonce };
+            for (int i = 0; i < 7; i++) *GuestPtr<be32>(kBuffer + i * 4) = words[i];
+        };
+
+        // The request succeeds, and that is the thread's last error: the XDK reads
+        // GetLastError() after it and takes anything but zero for ERROR_FUNCTION_FAILED. What
+        // the thread's last failed call had left -- a file that was not there -- is gone.
+        create(0);
+        LeaveLastError(X_ERROR_FILE_NOT_FOUND);
+        assert(CallOnThread(__imp__XMsgStartIORequest, kXgi, kSessionCreate, 0, kBuffer, 28) == X_ERROR_SUCCESS);
+        assert(LastErrorLeft() == X_ERROR_SUCCESS);
+        // The same through the call with room for the system's own stack.
+        LeaveLastError(X_ERROR_ALREADY_EXISTS);
+        assert(CallOnThread(__imp__XMsgStartIORequestEx, kXgi, kSessionCreate, 0, kBuffer, 28) == X_ERROR_SUCCESS);
+        assert(LastErrorLeft() == X_ERROR_SUCCESS);
+
+        // A request that is refused says why there too: a session that wants Xbox LIVE, for
+        // a player who is not signed in to it.
+        create(0x02 | 0x04 | 0x08);
+        LeaveLastError(X_ERROR_SUCCESS);
+        assert(CallOnThread(__imp__XMsgStartIORequest, kXgi, kSessionCreate, 0, kBuffer, 28) == 0x80155209);
+        assert(LastErrorLeft() == 0x80155209);
+
+        // With an overlapped block the answer goes into the block, and the thread's last error
+        // stays the title's own.
+        create(0);
+        Clear(kOverlapped, 32);
+        *GuestPtr<be32>(kOverlapped) = X_ERROR_IO_PENDING;
+        LeaveLastError(X_ERROR_FILE_NOT_FOUND);
+        assert(CallOnThread(__imp__XMsgStartIORequest, kXgi, kSessionCreate, kOverlapped, kBuffer, 28) == X_ERROR_IO_PENDING);
+        assert(ReadOverlapped().result == X_ERROR_SUCCESS && LastErrorLeft() == X_ERROR_FILE_NOT_FOUND);
+
+        // XMsgInProcessCall answers in its return value, which is what the XDK reads of it.
+        *GuestPtr<be32>(kBuffer) = session;
+        assert(CallOnThread(__imp__XMsgInProcessCall, kXgi, kSessionDelete, kBuffer, 16) == X_ERROR_SUCCESS);
+        assert(LastErrorLeft() == X_ERROR_FILE_NOT_FOUND);
+
+        // A context without a thread block (a host thread's own call) is answered all the same.
+        *GuestPtr<be32>(kBuffer) = session;
+        assert(Call(__imp__XMsgStartIORequest, kXgi, kSessionDelete, 0, kBuffer, 16) == X_ERROR_SUCCESS);
+        assert(LastErrorLeft() == X_ERROR_FILE_NOT_FOUND);
+        CloseHandle(handle);
+    }
 }
 
 int main()
@@ -546,6 +642,7 @@ int main()
     Enumerators();
     Allocation();
     ConfigSettings();
+    SynchronousRequests();
     std::puts("kernel-xam-test ok");
     std::fflush(stdout);
     return 0;

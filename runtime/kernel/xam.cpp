@@ -8,6 +8,7 @@
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
 #include "objects.h"
+#include "last_error.h"
 #include "dirty_disc.h"
 #include "voice.h"
 #include "../away.h"
@@ -1632,18 +1633,38 @@ PPC_FUNC(__imp__XamSessionRefObjByHandle)
 PPC_FUNC(__imp__XMsgInProcessCall)
 {
     // (app, message, param1, param2)
+    kernel::NoteLastError(ctx, "XMsgInProcessCall");
     ctx.r3.u64 = XamMessage(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32).result;
 }
 
 PPC_FUNC(__imp__XMsgStartIORequest)
 {
-    // (app, message, overlapped, buffer, length). The asynchronous form of the
-    // same call: it finishes inline here, but the caller polls the overlapped
-    // block, so the answer has to go there and the call itself say "pending".
-    const uint32_t overlapped = ctx.r5.u32;
-    const Reply reply = XamMessage(ctx.r3.u32, ctx.r4.u32, ctx.r6.u32, ctx.r7.u32, overlapped);
+    // (app, message, overlapped, buffer, length). With an overlapped block it
+    // is the asynchronous form of the same call: it finishes inline here, but
+    // the caller polls the block, so the answer has to go there and the call
+    // itself say "pending".
+    const uint32_t app = ctx.r3.u32, message = ctx.r4.u32, overlapped = ctx.r5.u32;
+    kernel::NoteLastError(ctx, "XMsgStartIORequest");
+    const Reply reply = XamMessage(app, message, ctx.r6.u32, ctx.r7.u32, overlapped);
     if (reply.pending) { ctx.r3.u64 = X_ERROR_IO_PENDING; return; }
-    if (!overlapped) { ctx.r3.u64 = reply.result; return; }
+    if (!overlapped)
+    {
+        // Without one the request is over when this returns, and its answer
+        // is the thread's last error (last_error.h): the caller -- the XDK's
+        // XSessionCreate, XUserSetContext and the like, linked into the
+        // title -- reads that and nothing else once this has not failed
+        // outright. What the thread's last failed call had left there is not
+        // this request's.
+        const uint32_t before = kernel::LastError(ctx);
+        kernel::SetLastError(ctx, reply.extended);
+        if (kernel::TraceLastError())
+            LOGI("last-error: thread %u's request %02x/%08x to XAM has no overlapped block: its result %08X is the thread's "
+                 "last error now (%08X), which was %u (%08X) (called from %s)",
+                 kernel::LastErrorThread(ctx), app, message, reply.result, reply.extended, before, before,
+                 kernel::GuestCallers(ctx).c_str());
+        ctx.r3.u64 = reply.result;
+        return;
+    }
     CompleteOverlappedEx(overlapped, reply.result, reply.extended, 0);
     ctx.r3.u64 = X_ERROR_IO_PENDING;
 }
