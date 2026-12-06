@@ -323,19 +323,16 @@ namespace vk::renderer::detail
     {
         const float across = float(from.drawnWidth) / float(g.scene.width);
         const float down = float(from.drawnHeight) / float(g.scene.height);
-        // A rectangle that reaches the scene's edge stops a pixel short of
-        // the part's: the filter reads a pixel past where it is told to, and
-        // what lies past the part is an older frame's.
-        const auto end = [](uint32_t titles, uint32_t scenes, uint32_t drawn, float share) {
-            return titles >= scenes ? int32_t(drawn) - 1 : int32_t(std::ceil(float(titles) * share));
-        };
+        // Which of the part is stretched over the rectangle: the share of its
+        // columns and of its rows (scene_share::PartSpan).
+        const scene_share::Span x = scene_share::PartSpan(uint32_t(at.x), width, g.scene.width, from.drawnWidth, across,
+                                                          scene_share::kTileColumns);
+        const scene_share::Span y = scene_share::PartSpan(uint32_t(at.y), height, g.scene.height, from.drawnHeight, down,
+                                                          scene_share::kTileRows);
         VkImageBlit blit{};
         blit.srcSubresource = { aspect, 0, 0, 1 };
-        blit.srcOffsets[0] = { int32_t(std::floor(float(at.x) * across)), int32_t(std::floor(float(at.y) * down)), 0 };
-        blit.srcOffsets[1] = { end(uint32_t(at.x) + width, g.scene.width, from.drawnWidth, across),
-                               end(uint32_t(at.y) + height, g.scene.height, from.drawnHeight, down), 1 };
-        blit.srcOffsets[1].x = std::max(blit.srcOffsets[1].x, blit.srcOffsets[0].x + 1);
-        blit.srcOffsets[1].y = std::max(blit.srcOffsets[1].y, blit.srcOffsets[0].y + 1);
+        blit.srcOffsets[0] = { x.from, y.from, 0 };
+        blit.srcOffsets[1] = { x.to, y.to, 1 };
         blit.dstSubresource = blit.srcSubresource;
         blit.dstOffsets[0] = { into.x, into.y, 0 };
         blit.dstOffsets[1] = { into.x + int32_t(width), into.y + int32_t(height), 1 };
