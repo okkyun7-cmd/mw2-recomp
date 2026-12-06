@@ -135,9 +135,13 @@ class TouchOverlayView @JvmOverloads constructor(
 
     private fun isFire(element: ControlElement) = element.kind == ControlKind.TRIGGER && element.value == 1
 
-    /** A debug build says when a trigger's finger came down and up, on the clock of the game's `trigger:` lines (tools/aim_fire.py). */
+    /**
+     * A debug build says when a trigger's or a button's finger came down and up, on the clock of the game's `trigger:` and
+     * `buttons:` lines (tools/aim_fire.py): what the touch sent, to set beside what the title's poll saw.
+     */
     private fun traceTrigger(element: ControlElement, what: String, millis: Long) {
-        if (BuildConfig.DEBUG && element.kind == ControlKind.TRIGGER) Log.i("TouchTrigger", "${element.id} $what at $millis ms")
+        if (BuildConfig.DEBUG && (element.kind == ControlKind.TRIGGER || element.kind == ControlKind.BUTTON))
+            Log.i("TouchTrigger", "${element.id} $what at $millis ms")
     }
 
     /** The stick that walks: the first left one. */

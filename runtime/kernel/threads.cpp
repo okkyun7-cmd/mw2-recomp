@@ -9,6 +9,7 @@
 #include "../crash.h"
 #include "../platform.h"
 #include "../title.h"
+#include "../spin_counts.h"
 #ifdef MW2_ANDROID
 #include "../android/android.h"
 #endif
@@ -314,6 +315,7 @@ PPC_FUNC(__imp__KeQueryBasePriorityThread) { ctx.r3.u64 = 0; }
 // say, so one did.
 PPC_FUNC(__imp__NtYieldExecution)
 {
+    spins::Note(spins::kYield);
     kernel::Yield();
     kernel::HoldWhileAway();
     ctx.r3.u64 = X_STATUS_SUCCESS;

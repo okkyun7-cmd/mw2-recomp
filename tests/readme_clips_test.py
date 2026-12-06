@@ -5,13 +5,14 @@ An AVIF is read here by its boxes (ISO base media file format), with no decoder:
 a track of one stretch of equal frame times, an edit list that repeats (a viewer loops it for ever), the size and
 frame rate encode.sh writes, and the colour label BT.709, limited range, that the picture was converted to.
 """
+import json
 import re
 import struct
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIMIT = 6_500_000
+LIMITS = json.loads((ROOT / "tools/readme_clips/limits.json").read_text())  # the one table, check_clip.py reads it too
 WIDTH, HEIGHT, FPS = 960, 540, 30
 GAMES = ["mw3", "mw2", "cod4", "aw", "bo3", "waw", "bo1", "ghosts"]
 README = {"mw3": "README.md", **{game: f"README-{game.upper()}.md" for game in GAMES if game != "mw3"}}
@@ -73,7 +74,7 @@ class ReadmeClipsTest(unittest.TestCase):
                 self.assertAlmostEqual(fps, FPS, delta=0.01)
                 self.assertTrue(info["repeat"], "no repeating edit list: a viewer plays it once")
                 self.assertEqual(info["colour"], (1, 1, 1, False), "BT.709, limited range: what encode.sh converts to")
-                self.assertLessEqual(len(data), LIMIT)
+                self.assertLessEqual(len(data), LIMITS["mb"].get(game, LIMITS["default_mb"]) * 1e6)
 
     def test_every_readme_shows_its_clip(self):
         # The private repository has the eight READMEs. A public mirror has its own game's only, as README.md (tools/release/release.py

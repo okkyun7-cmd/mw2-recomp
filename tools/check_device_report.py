@@ -195,8 +195,10 @@ def walk(report):
     w.prefer("non-seamless cube maps", bool(r.feature("nonSeamlessCubeMap")), "each face filtered on its own",
              "cube maps blend across their edges")
 
+    # The instance asks for 1.3 (device_commands.h), so a 1.3 device works at 1.3. Extended dynamic state has no
+    # feature of 1.3's own: its commands are core there.
     rendering = r.feature("dynamicRendering") and (core13 or r.extension("VK_KHR_dynamic_rendering"))
-    state = r.feature("extendedDynamicState") and (core13 or r.extension("VK_EXT_extended_dynamic_state"))
+    state = core13 or (r.feature("extendedDynamicState") and r.extension("VK_EXT_extended_dynamic_state"))
     legacy = not rendering or not state
     w.prefer("dynamic rendering and extended dynamic state", not legacy, "pipelines fit every target",
              "legacy mode: VkRenderPass and framebuffers, cull, winding and depth tests baked into each pipeline")

@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">プリセットの各設定を個別に変更できます：解像度、フレームレート上限、太陽光の影、描画倍率、動的解像度、グラフィックドライバー。いずれかを変更するとプリセットは「カスタム」になります。</string>
     <string name="section_advanced">詳細グラフィック設定</string>
     <string name="advanced_intro">解像度、フレームレート上限、太陽光の影は、プレイ中にゲーム内のメニューからも変更でき、すぐに反映されます。描画倍率、動的解像度、グラフィックドライバーは次回のゲーム起動時に反映されます。</string>
+    <string name="advanced_intro_mali">フレームレート上限と太陽光の影は、プレイ中にゲーム内のメニューからも変更でき、すぐに反映されます。解像度スケール（このGPUでは3Dシーンの大きさ）、描画倍率、動的解像度、グラフィックドライバーは次回のゲーム起動時に反映されます。</string>
     <string name="advanced_back">グラフィックに戻る</string>
     <string name="resolution">解像度スケール: %1$d%%</string>
     <string name="resolution_hint">画面のピクセル数に対する描画解像度の割合です。描画した映像は画面に合わせて拡大されます。目安は60～75% ideal（本体に近い画質）です。</string>
+    <string name="resolution_mali">解像度スケール（3Dシーン）: %1$d%%</string>
+    <string name="resolution_hint_mali">このGPU（Mali）では、画面全体ではなく3Dシーンの大きさが決まります。シーンを描画する横幅の上限です。スライダーを動かすまでは、これまでどおり、シーン全体の大きさで、GPUが追いつかないときだけ小さくなります。値を下げると最初から小さく描画され、最小は35%です。メニューとHUDは鮮明なままです。ゲームの再起動が必要です。</string>
     <string name="render_scale">レンダー倍率: %1$dx</string>
     <string name="render_scale_hint">本体の縦横2～3倍の解像度ですべてを描画し、輪郭をよりシャープにします。GPUの負荷は2～4倍になります。ゲームの再起動が必要です。</string>
     <string name="scene">動的解像度: %1$s</string>
@@ -425,6 +428,7 @@
     <string name="menu_bots">マッチのボット</string>
     <string name="menu_bots_none">なし</string>
     <string name="menu_resolution">解像度スケール</string>
+    <string name="menu_resolution_mali">解像度スケール（3Dシーン）</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">シャープネス</string>
     <string name="menu_fps_limit">フレームレート上限</string>

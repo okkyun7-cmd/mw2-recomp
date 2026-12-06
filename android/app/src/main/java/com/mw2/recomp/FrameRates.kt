@@ -64,6 +64,18 @@ object FrameRates {
     }
 
     /**
+     * The rate of the mode the display is asked for to show `target` frames a
+     * second (DisplayRate.request, and the native surface's vote, which names
+     * the same rate: runtime/frame_rate.h ModeRate): the slowest mode that
+     * shows them evenly (a 120 Hz mode shows 60 as well as a 60 Hz one),
+     * else the slowest that is fast enough; null where none is.
+     */
+    fun modeRate(modes: List<Float>, target: Float): Float? {
+        val fast = modes.filter { it >= target * 0.97f }
+        return fast.filter { kotlin.math.abs(it / target - Math.round(it / target)) < 0.03f }.minOrNull() ?: fast.minOrNull()
+    }
+
+    /**
      * The shader cores of the Mali a kernel driver's gpuinfo names ("Mali-G57
      * 1 cores r0p1 0x9091"), or 0 where it names no Mali or no count: the
      * rule of runtime/android/perf.cpp's MaliCores.

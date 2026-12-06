@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Setiap pengaturan preset secara terpisah: resolusi, batas frame rate, bayangan matahari, pengali render, resolusi dinamis, dan driver grafis. Mengubah salah satunya akan menjadikan preset Kustom.</string>
     <string name="section_advanced">Grafis lanjutan</string>
     <string name="advanced_intro">Resolusi, batas frame rate, dan bayangan matahari juga bisa diubah di menu game saat Anda bermain, dan langsung berlaku. Pengali render, resolusi dinamis, dan driver grafis berlaku saat game dijalankan berikutnya.</string>
+    <string name="advanced_intro_mali">Batas frame rate dan bayangan matahari juga bisa diubah di menu game saat Anda bermain, dan langsung berlaku. Skala resolusi (pada chip ini mengatur ukuran adegan 3D), pengali render, resolusi dinamis, dan driver grafis berlaku saat game dijalankan berikutnya.</string>
     <string name="advanced_back">Kembali ke Grafis</string>
     <string name="resolution">Skala resolusi: %1$d%%</string>
     <string name="resolution_hint">Persentase piksel layar yang dipakai untuk membuat gambar; layar lalu memperbesarnya. 60 hingga 75% itu mendekati gambar asli konsol.</string>
+    <string name="resolution_mali">Skala resolusi (adegan 3D): %1$d%%</string>
+    <string name="resolution_hint_mali">Pada chip grafis ini (Mali), pengaturan ini menentukan ukuran adegan 3D, bukan seluruh gambar: lebar terbesar yang dipakai untuk menggambar adegan. Selama slider belum Anda geser, adegan digambar seperti sebelumnya: penuh, dan diperkecil hanya saat chip grafis tertinggal. Nilai yang lebih rendah membuatnya mulai lebih kecil, sampai 35%. Menu dan HUD tetap tajam. Game perlu dimulai ulang.</string>
     <string name="render_scale">Pengali render: %1$dx</string>
     <string name="render_scale_hint">Menggambar semuanya dua atau tiga kali lebih lebar dan tinggi daripada konsol, untuk tepi yang lebih tajam, dengan beban chip grafis dua hingga empat kali lipat. Game perlu dimulai ulang.</string>
     <string name="scene">Resolusi dinamis: %1$s</string>
@@ -425,6 +428,7 @@
     <string name="menu_bots">Bot di pertandingan saya</string>
     <string name="menu_bots_none">Tidak ada</string>
     <string name="menu_resolution">Skala resolusi</string>
+    <string name="menu_resolution_mali">Skala resolusi (adegan 3D)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">Penajaman</string>
     <string name="menu_fps_limit">Batas frame rate</string>

@@ -1331,6 +1331,20 @@
 #define T_SV_GetClientStat        8227F8A8   // (client, index) -> value
 #define T_DATA_ScrVmFrame         0x85BB3FA4u
 #define T_SCR_OP_UnsignedShort    0x06u
+// The effects' budget (effect_limit.cpp), the campaign's below. D3D's
+// D3DDevice_GetCounter (device, counter) -> f1, the jump to sub_820DC400 the
+// title calls: counter 1 is D3DCOUNTER_FRAMESPERSECOND, the timebase's 50 MHz
+// over the ticks between the last two swaps (device+21588 over +21576, set by
+// sub_820DD058). The back end (sub_823F4810) asks it once a frame, and a
+// 3600-frame average (sub_821BD5E8) is the only other caller.
+#define T_D3D_GetCounter          820DD338
+// (share in f1): the share of the effects' elements to leave out, 0 to 1,
+// mixed a tenth into the share kept at T_DATA_EffectLimitShare; the elements'
+// draw (sub_821FCBF0) leaves out those whose number is under it.
+#define T_R_SetEffectLimit        821FEF60
+#define T_DATA_EffectLimitShare   0x82B57084u
+// What the last frame's query around the effects' draw list counted.
+#define T_DATA_EffectLimitPixels  0x85DBB9D4u
 
 #elif defined(WAW_TITLE)
 
@@ -1372,6 +1386,13 @@
 // middle of a frame; found in a two-player split screen of Nazi Zombies,
 // which stood here for good as the level began (a single view never came).
 #define T_D3D_QueryWait        82405778
+// The effects' budget (effect_limit.cpp), as in the multiplayer: the
+// back end is sub_82406C70, the average's function sub_82145560, the
+// elements' share is read in the same way.
+#define T_D3D_GetCounter       8235AFD0
+#define T_R_SetEffectLimit     82170908
+#define T_DATA_EffectLimitShare   0x828D5854u
+#define T_DATA_EffectLimitPixels  0x84C37754u
 // The job system (waw_job_wait.cpp). A worker thread (sub_8242CEA0) calls
 // T_Job_WorkerLap for ever: it clears the workers' event (sub_822410A8,
 // NtClearEvent) and takes what the 27 queues hold (sub_8242C870) until a
@@ -1504,11 +1525,35 @@
 // once with their size (tools/port_hooks.py, 276 bytes).
 #define T_Cbuf_AddText         823481C0
 
+// The job system (jq_wait.cpp), as the campaign's below: its T_JQ_Run
+// (sub_82545308) and T_JQ_PopBatch (sub_825450A8) here, the same 195 and 152
+// instructions but for the addresses of their globals and the targets of
+// their branches, and the worker's loop that calls the first with `once` 0
+// (the campaign's sub_82545888 is sub_8259ED58). Without them a match's two
+// workers went round their batches at 92% of a core each on a K56.
+#define T_JQ_Run               8259E7D8
+#define T_JQ_PopBatch          8259E578
+#define T_JQ_BATCH_MODULE      0x0Cu
+#define T_JQ_BATCH_COUNTER     0x14u
+#define T_JQ_BATCH_VALUE       0x18u
+
 // the D3D9 library (XDK 11626, the link-time-optimised build). The one caller
 // of VdSwap.
 #define T_D3D_Present          82145CC8
 // MW2's sub_820B9800, matched once with its size (180 bytes).
 #define T_D3D_ArenaWait        82135BA8
+// The two routines every shader the title loads goes through
+// (shader_preload.cpp), which Modern Warfare 3's campaign has the same:
+// sub_82132B28 is its sub_820984F0 instruction for instruction (a leaf of
+// fourteen: the 40-byte resource header cleared, the program stored at +24),
+// and sub_82141E68 its sub_820A4468 (393 instructions, the same but for what
+// the linker fills). Handed over for the pipelines the app has a list of
+// (T_SHADERS_KNOWN, gpu/vulkan/known_pipelines.h), not compiled one and all:
+// where no list is in use nothing is done with them, as before this title
+// had the hooks.
+#define T_D3D_InitPixelShader  82132B28
+#define T_D3D_PatchVertexFetches 82141E68
+#define T_SHADERS_KNOWN        1
 // The device structure, from the flip packet writer (sub_82145790), which
 // reads 10900, the present interval, 12028, 10900 and 10941.
 #define T_DEV_PresentInterval  13808u
@@ -1576,6 +1621,13 @@
 #define T_AimAssist_UpdateInput 82167BD8   // (input, output)
 #define T_DATA_AimAssistState     T_DATA_AimStates
 #define T_AIMASSIST_FOV_SCALE     T_AIM_TURN_RATE_SCALE
+// The effects' budget (effect_limit.cpp), World at War's a title later: the
+// back end is sub_825F51E8 (its query one of two, a frame apart), the
+// average's function sub_8225E0F8, and D3D's own function sub_8213D5A0.
+#define T_D3D_GetCounter          8213E4D8
+#define T_R_SetEffectLimit        822B6EF0
+#define T_DATA_EffectLimitShare   0x82E43C50u
+#define T_DATA_EffectLimitPixels  0x84264A6Cu
 
 // Not derived for this title: the code that reads each of these checks for zero.
 #define T_DATA_DeviceTable        0u
@@ -1627,12 +1679,46 @@
 #define T_DATA_ScrVariables    0x83A13780u
 #define T_DATA_ScrStrings      0x837B2E00u
 
+// The job system (jq_wait.cpp). T_JQ_Run (worker, a wait's group, once,
+// a counter to end at) pops batches with T_JQ_PopBatch (worker, group, the
+// batch out, a flag) and runs each by its module's function (the batch's
+// +0x0C the module: its name, a word, the function); a worker thread
+// (sub_82545888) calls it with `once` 0 and goes round for ever, waiting on
+// an event for a millisecond at a time only while no batch is queued at all
+// (sub_825444B8). A batch whose function answers other than 0 is put back
+// in its queue, and so is one that waits for a counter to reach a value
+// (the batch's +0x14 the counter, +0x18 the value), which the loop looks at
+// at most once in 50,000 ticks of the time base, a millisecond: either is
+// popped again at once, with no system call between. A queue is first in,
+// first out (sub_82546628 takes a batch's 0x7C bytes from its head,
+// sub_82546470 puts them at its tail), eight of them a worker, looked
+// through in their order: a batch put back is behind every batch queued
+// before it, and one queued while a worker goes round is behind the ones
+// the worker goes round.
+#define T_JQ_Run               82545308
+#define T_JQ_PopBatch          825450A8
+#define T_JQ_BATCH_MODULE      0x0Cu
+#define T_JQ_BATCH_COUNTER     0x14u
+#define T_JQ_BATCH_VALUE       0x18u
+
 // the D3D9 library (XDK 11626), not the link-time-optimised build in this
 // executable. The one caller of VdSwap.
 #define T_D3D_Present          824B4F60
 // (device, position, sequence): Black Ops III's, matched once with its size
 // (152 bytes); the first load is [device+10896].
 #define T_D3D_ArenaWait        824A5938
+// The two routines every shader the title loads goes through
+// (shader_preload.cpp), as the multiplayer's above: Modern Warfare 3's
+// campaign's sub_820984F0 (a leaf of fourteen instructions, the same) and
+// sub_820A4468 (393, the same but for what the linker fills). The title's
+// loader jumps to the first from its own sub_82594EA8 (a record's object and
+// program) and D3D's CreatePixelShader calls it; the second is called by
+// Bind (sub_824B3C20, which the title's sub_825950A0 calls for each of a
+// pass's seventeen vertex shaders as it loads the pass) and by D3D's two
+// binds at a draw.
+#define T_D3D_InitPixelShader  824A2BC0
+#define T_D3D_PatchVertexFetches 824B25D8
+#define T_SHADERS_KNOWN        1
 // The device structure, from the flip packet writer (sub_824B4B30), which
 // reads 10900, the present interval, 12028, 10900 and 10941.
 #define T_DEV_PresentInterval  13808u
@@ -1757,6 +1843,14 @@
 #define T_AIM_INPUT_PITCH_AXIS    8u
 #define T_AIM_INPUT_YAW_AXIS      20u
 
+// The effects' budget (effect_limit.cpp), as in the multiplayer: the back
+// end is sub_82593498, the average's function sub_821F33B0, D3D's own
+// sub_824ABEE8.
+#define T_D3D_GetCounter          824AC808
+#define T_R_SetEffectLimit        8222E020
+#define T_DATA_EffectLimitShare   0x82BF2710u
+#define T_DATA_EffectLimitPixels  0x83CF6CF0u
+
 // Not derived for this title: the code that reads each of these checks for zero.
 #define T_DATA_DeviceTable        0u
 #define T_DATA_ClientStates       0u
@@ -1785,6 +1879,21 @@
 #define T_R_VideoSizes         8216CCD0
 #define T_D3D_Present          820B08D0   // the one caller of VdSwap
 #define T_D3D_ArenaWait        820A99C0
+// The routines every shader the title loads goes through (shader_preload.cpp).
+// An earlier D3D than the later titles': sub_820B1BD8 is their
+// T_D3D_PatchVertexFetches by its four large immediates (22413312, 3145728,
+// -1077542912, -1077936128: the only function of the executable with them),
+// 388 instructions for 393, with the same arguments (the shader in r3, where
+// its microcode is in r4) and the same header at +872 of the shader. A pixel
+// shader's object is made where the title's loader reads one out of a zone:
+// sub_822A8130 has D3D's lines in it (the leaf sub_8216DB58 with the same
+// lines is called from nowhere in this executable), on the record its
+// loader keeps at 82475134 -- the object at +4, its program at +8, and none
+// made where the half word at +14, the program's size, is nought.
+#define T_D3D_PatchVertexFetches 820B1BD8
+#define T_DB_LoadPixelShader   822A8130
+#define T_DB_PixelShaderRecord 0x82475134u
+#define T_SHADERS_KNOWN        1
 
 #define T_DEV_PresentInterval  13580u
 #define T_DEV_ProgressBlock    10896u
@@ -2020,6 +2129,16 @@
 // present interval, 11844 (MW2: 11860), 10900, 10941.
 #define T_DEV_PresentInterval  13580u   // D3DRS_PRESENTINTERVAL (MW2: 13596)
 #define T_DEV_ProgressBlock    10896u   // the arena progress block, where MW2 has it
+// The routines every shader the title loads goes through (shader_preload.cpp),
+// as the multiplayer's block has them: sub_820A22F8 is its sub_820B1BD8
+// instruction for instruction (388 of them, but for what the linker fills
+// in), and sub_822B9BF0 its sub_822A8130 (46), the zone loader's routine
+// that makes a pixel shader's object, on the record its loader keeps at
+// 82587464 (the multiplayer's 82475134: the same load in the same place).
+#define T_D3D_PatchVertexFetches 820A22F8
+#define T_DB_LoadPixelShader   822B9BF0
+#define T_DB_PixelShaderRecord 0x82587464u
+#define T_SHADERS_KNOWN        1
 
 // the kernel's data imports: the image's own import records, found by their
 // (library, ordinal) words 0x000100AD, 0x00010059 and 0x00010193, each present once
@@ -2092,6 +2211,14 @@
 #define T_D3D_ArenaWait        820AB948   // 180 bytes in both
 #define T_D3D_InitPixelShader  820A8578
 #define T_D3D_PatchVertexFetches 820B4898 // 1572 bytes in both
+// A match's pipelines are built from the app's list as these two hand over
+// their programs (T_SHADERS_KNOWN, gpu/vulkan/known_pipelines.h), as Black
+// Ops' are, where the list is in use. Where it is not -- any device but the
+// class the list was made on, MW2_KNOWN_PIPELINES=0 -- every program goes
+// to the workers, as it did before this title had a list
+// (T_SHADERS_ELSE_PREPARED, shader_preload.cpp).
+#define T_SHADERS_KNOWN        1
+#define T_SHADERS_ELSE_PREPARED 1
 #define T_Image_FlushMove      823F7A30   // 592 bytes in both; the hook only wraps it
 #define T_Cbuf_AddText         82282908   // 276 bytes in both
 
@@ -3759,6 +3886,81 @@
 #define T_YIELD_SLEEP_US       100
 #else
 #define T_YIELD_SLEEP_US       0
+#endif
+
+// The same two, and two more, for the titles whose busy waits were measured
+// on one class of device only: a Mali of one or two shader cores, which is
+// the K56 (Unisoc T620: two Cortex-A75 and six Cortex-A55, a Mali-G57 of one
+// core) the K56 contest of December 2026 ran on (waits::SmallDevice,
+// busy_waits.h). A sleep in place of a spin is not the same wait: the
+// thread comes back up to the sleep's length, and the kernel's timer slack,
+// after what it waited for came, where the spin saw it at once -- a gain
+// where the threads outnumber the fast cores and a loss where they do not
+// (Black Ops III above, on Windows). So these are on there and nowhere
+// else until another device has been measured; MW2_POLL_YIELD,
+// MW2_YIELD_SLEEP_US, MW2_SLEEP0_YIELD and MW2_JQ_WAIT_US say otherwise on
+// any device (docs/switches.md).
+//
+// Black Ops: its render back end waits for an occlusion query's count by
+// D3DQuery's GetData and Sleep(0) in a loop (the campaign's sub_82591630,
+// the multiplayer's sub_825F33B0), its main thread and server by polling
+// an event, as Black Ops III's do, and a job worker that pops nothing
+// yields (SwitchToThread, sub_824CFF58, at the end of T_JQ_PopBatch and of
+// the worker's own wait). On a K56 the three took 77 to 88% of a core each,
+// the processor was 95% busy, and Operation 40 came at 16.4 to 17.0 frames
+// a second; with the polls and the yields sleeping they took 13 to 35%, the
+// processor was 77% busy and the chip's frame went from 58 ms to 54.5: 18.3
+// frames a second (the contest's entry c3, its own runs).
+#if defined(BO1_TITLE) && defined(__ANDROID__)
+#define T_SMALL_POLL_YIELD     2
+#else
+#define T_SMALL_POLL_YIELD     T_POLL_YIELD
+#endif
+
+// Call of Duty 4 as well: at every frame its back end reads the count of
+// the occlusion query it issued two frames before and, until that count is
+// there, goes round D3DQuery's GetData and Sleep(0) (the multiplayer's
+// sub_8213F9C0: the loop at 8213FAAC over sub_820ACA78 and sub_82101E70;
+// the campaign's sub_82108830, the same 131 instructions) -- the wait that
+// keeps it no more than two frames ahead of the graphics chip, and on a
+// K56, whose chip is what the frames wait for, 83% of a core for that one
+// thread in a match and 78% in the campaign's The Bog ("guest thread 3"),
+// on a phone that slows its fast cores and then its graphics chip as it
+// warms.
+#if (defined(BO1_TITLE) || defined(COD4_TITLE)) && defined(__ANDROID__)
+#define T_SMALL_YIELD_SLEEP_US 100
+#else
+#define T_SMALL_YIELD_SLEEP_US T_YIELD_SLEEP_US
+#endif
+
+// Whether a Sleep(0) is a yield of that kind (KeDelayExecutionThread for
+// no time, kernel/misc.cpp): in the titles whose every `Sleep(0)` was read.
+// Each is a loop that waits for another thread or the graphics chip, none
+// is in a sound, input or network routine. Call of Duty 4 has four, the
+// same in both executables (the multiplayer's addresses): the occlusion
+// query's above; two in sub_8215B6A0, for a count to reach four and for an
+// event; one in sub_821B2F70, while an overlapped call of the system's is
+// still pending (997). Black Ops has three: the query's (sub_82591630),
+// the pending call's (sub_823C0B00) and the retry of a compare-and-swap in
+// its job system (sub_82543920). Where the sleep is 0 a Sleep(0) is the
+// plain yield it always was, whatever this says. Black Ops III is not
+// among them: its yields sleep on every phone, and what its Sleep(0) loops
+// are has not been read.
+#if defined(BO1_TITLE) || defined(COD4_TITLE)
+#define T_SLEEP0_YIELDS        1
+#else
+#define T_SLEEP0_YIELDS        0
+#endif
+
+// How long a job worker sleeps once a lap round the batches it can do
+// nothing for (jq_wait.cpp), in microseconds; 0 never, as on the console,
+// where each worker has a hardware thread to itself. On the measured class
+// of device only (MW2_JQ_WAIT_US says otherwise).
+#define T_JQ_WAIT_US           0
+#if defined(T_JQ_PopBatch) && defined(__ANDROID__)
+#define T_SMALL_JQ_WAIT_US     200
+#else
+#define T_SMALL_JQ_WAIT_US     T_JQ_WAIT_US
 #endif
 
 // How long a job worker with nothing to take keeps going round its queues

@@ -2,6 +2,7 @@
 #include "frame_rate.h"
 #include "log.h"
 #include "platform.h"
+#include "spin_counts.h"
 #include "gpu/memory_watch.h"
 
 #include <algorithm>
@@ -443,6 +444,40 @@ void report::Write()
             LOGI("report: in play, the game's threads ready to run and waiting for a processor thread, in %% of the"
                  " time: %s", list.c_str());
     }
+    if (spins::Count(spins::kYield) || spins::Count(spins::kNoSleep) || spins::Count(spins::kPoll))
+        LOGI("report: the title's threads gave the processor away %llu times, slept for no time %llu times and"
+             " waited for no time %llu times, %llu of them finding nothing; %llu of all those slept instead",
+             (unsigned long long)spins::Count(spins::kYield), (unsigned long long)spins::Count(spins::kNoSleep),
+             (unsigned long long)spins::Count(spins::kPoll), (unsigned long long)spins::Count(spins::kPollMiss),
+             (unsigned long long)spins::Count(spins::kSlept));
+    if (spins::Count(spins::kBatchWaits))
+        LOGI("report: the title's job workers popped a batch they had just had, as it was, %llu times, and slept"
+             " before the next pop %llu times", (unsigned long long)spins::Count(spins::kBatchWaits),
+             (unsigned long long)spins::Count(spins::kBatchSlept));
+    {
+        // The sleeps given in place of a spin, by thread, the most first:
+        // how long each was by the clock, which is the sleep asked for and
+        // what the system added to it.
+        struct Row
+        {
+            std::string name;
+            uint64_t sleeps, nanoseconds, longest;
+        };
+        std::vector<Row> rows;
+        {
+            std::lock_guard lock(spins::g_sleepersLock);
+            for (const auto& sleeper : spins::g_sleepers)
+                if (const uint64_t sleeps = sleeper->sleeps.load())
+                    rows.push_back({ sleeper->name, sleeps, sleeper->nanoseconds.load(), sleeper->longest.load() });
+        }
+        std::sort(rows.begin(), rows.end(), [](const Row& a, const Row& b) { return a.sleeps > b.sleeps; });
+        for (size_t i = 0; i < rows.size() && i < 24; i++)
+            LOGI("report: slept in place of a spin: thread %s %llu times, %.0f us each by the clock, the longest"
+                 " %.0f us", rows[i].name.c_str(), (unsigned long long)rows[i].sleeps,
+                 double(rows[i].nanoseconds) / 1e3 / double(rows[i].sleeps), double(rows[i].longest) / 1e3);
+        if (rows.size() > 24) LOGI("report: ... and %zu threads more", rows.size() - 24);
+    }
+    if (spins::g_report) spins::g_report();
     if (m.playNanoseconds && m.watchInPlay.protects)
     {
         // Write faults and protection changes are cheap on Linux; what they

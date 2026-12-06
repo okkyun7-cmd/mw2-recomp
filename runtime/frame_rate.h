@@ -25,13 +25,16 @@
 //   * a number under it: the title's limiter paces it, with that number as
 //     com_maxfps; 0 is no limit. The limiter counts whole milliseconds a
 //     frame, so the rate it keeps is 1000 over a whole number: 45 gives 45.5.
-//     Call of Duty 4's limiter does not hold a limit, and the runtime holds
-//     its presents to the limit's period instead (d3d_hooks.cpp): 45.0.
+//     Call of Duty 4's, World at War's, Black Ops' and Black Ops III's
+//     limiters do not hold a limit, and the runtime holds their presents to
+//     the limit's period instead (d3d_hooks.cpp): 45.0.
 //     The window shows the newest frame at each blank.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <vector>
 #include "env.h"
 
 namespace frame_rate
@@ -89,6 +92,56 @@ namespace frame_rate
     }
     inline double DisplayHz() { return detail::g_displayHz.load(std::memory_order_relaxed); }
     inline double DisplayPeriodNs() { return detail::g_displayPeriodNs.load(std::memory_order_relaxed); }
+
+    // The rate of the display mode a limit is shown at: the slowest mode that
+    // shows `asked` frames a second evenly (a 120 Hz mode shows 60 as well as
+    // a 60 Hz one), else the slowest that is fast enough, else `asked` itself
+    // (above the fastest mode, or no modes given). The same rule as the app's
+    // (FrameRates.kt modeRate), which asks the system for that mode.
+    //
+    // This, and not the limit, is what the surface votes for. A vote of 90 on
+    // a panel with a 60 and a 120 Hz mode scores the two alike in
+    // SurfaceFlinger (Android 13's RefreshRateConfigs: an explicit vote of a
+    // rate between two modes is shown at every blank of the slower and every
+    // second blank of the faster), and a tie goes to the slower; which one the
+    // panel stood at then depended on what else the app's layers had just
+    // drawn, and on an AYN Thor 3 starts in 46 stood at 60 and flipped back
+    // and forth every second and a half. A vote of 120 is not a tie.
+    inline uint32_t ModeRate(uint32_t asked, const std::vector<uint32_t>& modes)
+    {
+        if (!asked) return 0;   // no limit, and no preference
+        uint32_t evenly = 0, fast = 0;
+        for (const uint32_t mode : modes)
+        {
+            if (double(mode) < double(asked) * 0.97) continue;
+            if (!fast || mode < fast) fast = mode;
+            const double times = double(mode) / double(asked);
+            if (std::fabs(times - std::round(times)) < 0.03 && (!evenly || mode < evenly)) evenly = mode;
+        }
+        return evenly ? evenly : fast ? fast : asked;
+    }
+
+    // MW2_DISPLAY_MODES, "60,120": the rates of the screen's modes, from the
+    // app. Without it (a Windows run, an older app) the limit is its own mode.
+    inline uint32_t ModeRate(uint32_t asked)
+    {
+        static const std::vector<uint32_t> modes = [] {
+            std::vector<uint32_t> rates;
+            if (const char* text = env::Text("MW2_DISPLAY_MODES"))
+            {
+                for (const char* at = text; *at;)
+                {
+                    char* end = nullptr;
+                    const unsigned long rate = std::strtoul(at, &end, 10);
+                    if (end == at) break;
+                    if (rate >= 20 && rate <= 1000) rates.push_back(uint32_t(rate));
+                    at = *end ? end + 1 : end;
+                }
+            }
+            return rates;
+        }();
+        return ModeRate(asked, modes);
+    }
 
     enum Pacing { kByConsole, kByDisplay, kByLimiter };
 

@@ -101,6 +101,17 @@ class LogSummaryTest {
     }
 
     @Test
+    fun aBlankRendererLeavesNoLineInTheHeader() {
+        // The launcher has no Vulkan device and nativeRendererInfo answers "" there: no "none" device, no texture path.
+        assertEquals("", LogSummary.rendererLine(""))
+        assertEquals("", LogSummary.rendererLine("  "))
+        assertEquals(
+            "Turnip Adreno (TM) 740 · Dynamic Rendering (VK 1.3) · Hardware BC",
+            LogSummary.rendererLine("Turnip Adreno (TM) 740|Dynamic Rendering (VK 1.3)|Hardware BC"),
+        )
+    }
+
+    @Test
     fun foldedLinesLeaveRoomForMoreOfTheEnd() {
         val noisy = buildString {
             append('\n').append(marker).append('\n')

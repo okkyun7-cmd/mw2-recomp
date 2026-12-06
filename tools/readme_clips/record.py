@@ -28,6 +28,7 @@ SCRCPY = os.environ.get("SCRCPY", "scrcpy")
 SERIAL = "f4ecf93d"  # the Thor
 TO_LEVEL = "8:start,11:start,14:start,17:start,20:start,50:a,55:a,60:a"
 AW_TAPS = ",".join(f"{132.40 + 0.17 * i:.2f}:x:0.08" for i in range(70))  # 70 taps of 0.08 s at 0.17 s spacing (cutscenes2 proposal)
+BO3_IMAGE = ["Call of Duty - Black Ops III (USA, Europe) (En,Fr,De,Es,It,Pt,Pl,Ru).iso"]  # visualqa has no entry for it
 # game: (run seconds, console, inputs, title, record seconds)
 RECIPES = {
     "mw3": (130, "24:set ui_autoContinue 1;25:devmap sp_intro", TO_LEVEL, "CAMPAIGN", 98),
@@ -37,7 +38,8 @@ RECIPES = {
     "waw": (172, "34:devmap mak", "8:start,12:a,16:start,20:start,24:start", "CAMPAIGN", 122),
     "bo1": (172, "30:devmap cuba", "8:start,11:start,14:start,22:a,26:a,75:a,80:a", "CAMPAIGN", 128),
     "ghosts": (150, "24:set ui_autoContinue 1;25:devmap prologue", TO_LEVEL, "CAMPAIGN", 88),
-    "bo3": (175, "", "20:a,28:a,36:a,46:a,56:a", "MULTIPLAYER", 96),
+    # the flyover is at 72 s of this run; a second run with --inputs "...,66:a,76:a" skips the character film (the alley, from 84 s)
+    "bo3": (175, "", "20:a,28:a,36:a,46:a,56:a,66:a", "MULTIPLAYER", 170),
 }
 
 
@@ -72,13 +74,13 @@ def main():
     dev = phone.Device(SERIAL, suffix=a.suffix, adb=ADB)
     package = dev.package(game)
     files = None
-    for candidate in (a.files, scenarios.TEST_FILES.get(game), dev.owner_game(game)):
+    for candidate in (a.files, scenarios.TEST_FILES.get(game)):  # never the owner's app folder
         if candidate and dev.has(f"{candidate}/default.xex"):
             files = candidate
             break
     image = a.image
     if image is None:
-        image = dev.disc_image(game, scenarios.DISC_IMAGES[game])
+        image = dev.disc_image(game, scenarios.DISC_IMAGES.get(game) or BO3_IMAGE)
     print("image", image, "files", files, flush=True)
     options = {"MW2_REPORT": "1", "MW2_REPORT_SECONDS": "1", "MW2_RUN_SECONDS": str(seconds),
                "MW2_CONSOLE": console, "MW2_INPUT_SCRIPT": inputs}
@@ -94,7 +96,7 @@ def main():
     try:
         if not a.no_install:
             dev.install(game, str(APKS))
-        lend = files is not None and scenarios.TEST_FILES.get(game) == files and game == "aw"
+        lend = files is not None and scenarios.TEST_FILES.get(game) == files and game in ("aw", "ghosts")
         dev.provision(game, image, files, packages=lend, more_prefs=dict(prefs, autoLaunch=True))
         if game == "bo3":  # the title update and the map packs, as visualqa's prepared apps have them
             ext = dev.external(game)

@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Cada ajuste de uma predefinição separadamente: resolução, limite de FPS, sombras do sol, multiplicador de renderização, resolução dinâmica e driver gráfico. Alterar qualquer um muda a predefinição para Personalizado.</string>
     <string name="section_advanced">Gráficos avançados</string>
     <string name="advanced_intro">Resolução, limite de FPS e sombras do sol também podem ser alterados no menu do próprio jogo enquanto você joga, com efeito imediato. Multiplicador de renderização, resolução dinâmica e driver gráfico só valem na próxima vez que o jogo abrir.</string>
+    <string name="advanced_intro_mali">Limite de FPS e sombras do sol também podem ser alterados no menu do próprio jogo enquanto você joga, com efeito imediato. A escala de resolução (neste chip, define o tamanho da cena 3D), o multiplicador de renderização, a resolução dinâmica e o driver gráfico só valem na próxima vez que o jogo abrir.</string>
     <string name="advanced_back">Voltar para Gráficos</string>
     <string name="resolution">Escala de resolução: %1$d%%</string>
     <string name="resolution_hint">A parte dos pixels da tela em que a imagem é gerada; a tela a amplia. Com 60 a 75% isso fica próximo da imagem original do console.</string>
+    <string name="resolution_mali">Escala de resolução (cena 3D): %1$d%%</string>
+    <string name="resolution_hint_mali">Neste chip gráfico (um Mali), isto define o tamanho da cena 3D e não o da imagem toda: a maior largura com que a cena é desenhada. Enquanto você não mexer no controle deslizante, a cena é desenhada como antes: inteira, e menor só enquanto o chip gráfico atrasa. Valores menores fazem a cena começar menor, até 35%. Os menus e o HUD continuam nítidos. É preciso reiniciar o jogo.</string>
     <string name="render_scale">Multiplicador de renderização: %1$dx</string>
     <string name="render_scale_hint">Desenha tudo duas ou três vezes mais largo e mais alto que o console, para bordas mais nítidas, com duas a quatro vezes mais trabalho para o chip gráfico. É preciso reiniciar o jogo.</string>
     <string name="scene">Resolução dinâmica: %1$s</string>
@@ -427,6 +430,7 @@
     <string name="menu_bots">Bots nas minhas partidas</string>
     <string name="menu_bots_none">Nenhum</string>
     <string name="menu_resolution">Escala de resolução</string>
+    <string name="menu_resolution_mali">Escala de resolução (cena 3D)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">Nitidez</string>
     <string name="menu_fps_limit">Limite de FPS</string>

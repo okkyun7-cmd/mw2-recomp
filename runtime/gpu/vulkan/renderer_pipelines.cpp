@@ -1,13 +1,16 @@
 // Translated shaders, the pipelines built from them, and the shader cache that
 // rebuilds a previous run's pipelines before the title asks for them.
 #include "renderer_state.h"
+#include "known_pipelines.h"
 #include "shader_build.h"
 #include "miss_budget.h"
 #include "parallel_pipelines.h"
+#include "superseded_records.h"
 #include "warmup_progress.h"
 #include "../internal.h"
 #include "../../diagnostics.h"
 #include "../../frame_rate.h"
+#include "../../file_commit.h"
 #include "../../log.h"
 #include "../../platform.h"
 #include "../../report.h"
@@ -20,9 +23,11 @@
 #include <condition_variable>
 #include <cstdio>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 #ifdef MW2_ANDROID
 #include <sys/resource.h>
@@ -41,6 +46,22 @@ namespace vk::renderer::detail
         // consumer and written out by the saver thread: a push, and the
         // saver's copy, hold this.
         std::mutex g_recordedMutex;
+        // The pixel programs' names a program with the generated parameter
+        // has taken the place of (Supersede). Under g_recordedMutex.
+        vk::superseded::Names g_superseded;
+        // The vertex programs of the records that left with them; the cache
+        // is written without them unless a remaining record names one
+        // (vk::superseded::Unwritten). Under g_recordedMutex.
+        vk::superseded::Names g_supersededVertices;
+        // What the cache's file said of the superseded programs
+        // (PrewarmFromCache). Under g_recordedMutex.
+        vk::superseded::Notes g_supersededNotes;
+        bool Superseded(uint64_t pixel)
+        {
+            std::lock_guard lock(g_recordedMutex);
+            return g_superseded.contains(pixel);
+        }
+        void Supersede(uint64_t pixel, uint64_t by);
         // Set on the threads that build pipelines beside the consumer.
         thread_local bool t_warmupThread = false;
         // How many entries g.pipelines has been given, counted after each is
@@ -139,7 +160,9 @@ namespace vk::renderer::detail
     // from a draw of a program known to read such a copy (Shader::readBack),
     // or from the shader cache, which then tells the program as loaded. A
     // vertex program's is the microcode's, or that of the one built with its
-    // depth clamped (bindings::UnclippedProgram).
+    // depth clamped (bindings::UnclippedProgram). A pixel program's may also
+    // be that of the one built with the generated parameter in a temporary
+    // (bindings::ParamGenProgram), with or without the alpha test.
     const Shader* ShaderFor(shader::Type type, uint64_t hash, const uint32_t* code, size_t words)
     {
         if (!code || !words) return nullptr;
@@ -158,25 +181,34 @@ namespace vk::renderer::detail
 
         static const bool traced = diag::Flag("MW2_TRACE_SHADER_LOADS");
         if (traced)
-            LOGI("shader drawn: %s %016llX", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash);
-        uint32_t readBack = 0;
+            LOGI("shader drawn: %s %016llX%s", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash,
+                 type == shader::Type::Pixel && Superseded(hash) ? " (superseded by the generated parameter's program)" : "");
+        uint32_t readBack = 0, paramGen = shader::kNoParamGen;
         bool untested = false;
         const uint64_t program = vk::renderer::ShaderHash(code, words);
         const bool unclipped = type == shader::Type::Vertex && hash == bindings::UnclippedProgram(program);
-        if (type != shader::Type::Pixel) readBack = 0;
-        else if (!bindings::ReadBackSlots(hash, program, readBack))
+        if (type == shader::Type::Pixel)
         {
-            // Not a name of the program with the alpha test: one without it
-            // (bindings::UntestedProgram), or of other microcode.
-            untested = bindings::ReadBackSlots(bindings::UntestedProgram(hash), program, readBack);
-            if (!untested) readBack = 0;
+            // A name of the program with the alpha test, or of the one
+            // without it (bindings::UntestedProgram).
+            const auto named = [&](uint64_t name) {
+                untested = !bindings::ReadBackSlots(name, program, readBack) &&
+                           bindings::ReadBackSlots(bindings::UntestedProgram(name), program, readBack);
+                return untested || bindings::ReadBackSlots(name, program, readBack);
+            };
+            bool known = named(hash);
+            // Or either of those with the generated parameter in a temporary.
+            for (uint32_t reg = 0; reg < 16 && !known; reg++)
+                if ((known = named(bindings::ParamGenProgram(hash, reg)))) paramGen = reg;
+            // Or of other microcode.
+            if (!known) { readBack = 0; untested = false; }
         }
         Shader entry;
-        if (readBack || untested || unclipped || !TakePrepared(hash, entry))
+        if (readBack || untested || unclipped || paramGen != shader::kNoParamGen || !TakePrepared(hash, entry))
         {
             stutters::Timed timed(stutters::kShaders);
             const auto translateStart = std::chrono::steady_clock::now();
-            entry = BuildShader(type, code, words, readBack, untested, unclipped);
+            entry = BuildShader(type, code, words, readBack, untested, unclipped, paramGen);
             const uint64_t took = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - translateStart).count());
             g.translateMicroseconds += took;
@@ -195,12 +227,20 @@ namespace vk::renderer::detail
                 LOGI("renderer: %s program %016llX has %u vector kill(s) or predicate push(es) that name no register",
                      type == shader::Type::Vertex ? "vertex" : "pixel", (unsigned long long)hash,
                      entry.translation.unwrittenActs);
-        std::lock_guard lock(g_shadersMutex);
-        auto& stored = g.shaders.emplace(hash, std::move(entry)).first->second;
-        if (readBack) AddReadBack(program, readBack);
-        else if (const auto known = g.readBackSlots.find(hash); known != g.readBackSlots.end())
-            stored.readBack = known->second;
-        return ok ? &stored : nullptr;
+        Shader* stored = nullptr;
+        {
+            std::lock_guard lock(g_shadersMutex);
+            stored = &g.shaders.emplace(hash, std::move(entry)).first->second;
+            if (readBack) AddReadBack(program, readBack);
+            else if (const auto known = g.readBackSlots.find(hash); known != g.readBackSlots.end())
+                stored->readBack = known->second;
+        }
+        // The same microcode without the parameter is drawn by nothing from
+        // here on, and its recorded pipelines with it (Supersede). Not with
+        // the parameter switched off, whose draws are that program's.
+        if (ok && paramGen != shader::kNoParamGen && g.paramGen)
+            Supersede(bindings::ParamGenProgram(hash, paramGen), hash);
+        return ok ? stored : nullptr;
     }
 
     VkCompareOp CompareOp(uint32_t function)
@@ -587,6 +627,129 @@ namespace vk::renderer::detail
         return built;
     }
 
+    // A program built before any draw is made with it, by a thread of the
+    // warm-up's, for a pipeline the level is known to be drawn with
+    // (known_pipelines.h): what ShaderFor does for a draw, without the
+    // consumer's memory of its last answers, and without telling the program
+    // as loaded which slots its draws read back in -- a draw finds that out
+    // as it did, and the name it then asks for is here. Null where `name`
+    // is not one of this microcode's or the program cannot be built.
+    const Shader* ShaderAhead(shader::Type type, uint64_t name, const uint32_t* code, size_t words)
+    {
+        {
+            std::lock_guard lock(g_shadersMutex);
+            if (const auto found = g.shaders.find(name); found != g.shaders.end())
+                return found->second.module ? &found->second : nullptr;
+        }
+        const vk::known::Variant variant =
+            vk::known::VariantOf(type == shader::Type::Pixel, name, vk::renderer::ShaderHash(code, words));
+        if (!variant.named) return nullptr;
+        // Never the form without the alpha test: no list has its names
+        // (VariantOf), and StartKnown uses no list where draws ask for them.
+        Shader entry = BuildShader(type, code, words, variant.readBack, false, variant.unclipped);
+        const auto drop = [&] {
+            if (entry.library) vkDestroyPipeline(g.device, entry.library, nullptr);
+            if (entry.module) vkDestroyShaderModule(g.device, entry.module, nullptr);
+        };
+        // The slots a name says are read back in are slots the program
+        // samples (TexturesFor): a name that says others is another
+        // program's, whose hash is within 32 bits of this one's.
+        if (!entry.module || entry.translation.readBack != variant.readBack)
+        {
+            drop();
+            return nullptr;
+        }
+        std::lock_guard lock(g_shadersMutex);
+        const auto [stored, fresh] = g.shaders.try_emplace(name);
+        if (!fresh)
+        {
+            // A draw came to it first.
+            drop();
+            return stored->second.module ? &stored->second : nullptr;
+        }
+        stored->second = std::move(entry);
+        if (!variant.readBack)
+            if (const auto slots = g.readBackSlots.find(name); slots != g.readBackSlots.end())
+                stored->second.readBack = slots->second;
+        return &stored->second;
+    }
+
+    // The pipelines the level is known to be drawn with (known_pipelines.h):
+    // the programs of the list the title's loader has handed over
+    // (vk::renderer::LoadedShader), and which of the list's pipelines the
+    // warm-up has been asked for.
+    namespace known
+    {
+        struct Program
+        {
+            shader::Type type = shader::Type::Vertex;
+            // The microcode as the loader handed it over: one copy for all
+            // the names the list has for it.
+            std::shared_ptr<const std::vector<uint32_t>> code;
+            // Not buildable under this name (ShaderAhead): tried once.
+            bool refused = false;
+        };
+        std::mutex g_lock;
+        bool g_indexed = false;
+        std::span<const vk::known::Pipeline> g_list;
+        vk::known::Names g_names;
+        // The list's pipelines by each of their two programs' names.
+        std::unordered_multimap<uint64_t, uint32_t> g_named;
+        std::unordered_map<uint64_t, Program> g_programs;   // by name
+        std::vector<uint8_t> g_asked;                       // a pipeline of the list: the warm-up has it
+        // Whether the list is used. Not known before the device is
+        // (StartKnown), and not while the renderer is down: the programs
+        // handed over then are kept for when it is up.
+        enum : int { kWaiting, kOn, kOff };
+        std::atomic<int> g_use{ kWaiting };
+        std::atomic<uint32_t> g_handed{ 0 }, g_pipelinesAsked{ 0 }, g_built{ 0 }, g_refused{ 0 };
+        // Every program the loader handed over, the list's or not: vertex, pixel.
+        std::atomic<uint32_t> g_loaded[2]{};
+        // Every time the title made or bound one (LoadsWanted): vertex, pixel.
+        std::atomic<uint32_t> g_bound[2]{};
+        // Of those the loader handed over, the ones the list has no name for: vertex, pixel.
+        std::atomic<uint32_t> g_unnamed[2]{};
+
+        // Under g_lock.
+        void Index()
+        {
+            if (g_indexed) return;
+            g_indexed = true;
+            g_list = vk::known::List();
+            g_names = vk::known::Names(g_list);
+            g_asked.assign(g_list.size(), 0);
+            for (uint32_t i = 0; i < g_list.size(); i++)
+            {
+                g_named.emplace(g_list[i].vertexShader, i);
+                g_named.emplace(g_list[i].pixelShader, i);
+            }
+        }
+
+        // A program of the list by its name, built if the loader has handed
+        // it over and no draw has come to it; null if it has not, or the
+        // name is not the microcode's. A warm-up thread's to call.
+        const Shader* Made(uint64_t name)
+        {
+            Program program;
+            {
+                std::lock_guard lock(g_lock);
+                const auto found = g_programs.find(name);
+                if (found == g_programs.end() || found->second.refused) return nullptr;
+                program = found->second;
+            }
+            const Shader* const made = ShaderAhead(program.type, name, program.code->data(), program.code->size());
+            if (made)
+            {
+                g_built.fetch_add(1, std::memory_order_relaxed);
+                return made;
+            }
+            std::lock_guard lock(g_lock);
+            g_programs[name].refused = true;
+            g_refused.fetch_add(1, std::memory_order_relaxed);
+            return nullptr;
+        }
+    }
+
     namespace warmup
     {
         struct QueueItem
@@ -628,6 +791,11 @@ namespace vk::renderer::detail
         std::atomic<bool> g_warmupRunning{ false };
         std::atomic<bool> g_warmupStopping{ false };
         std::atomic<bool> g_cutsceneActive{ false };
+        // When the world was last begun to be drawn after a stretch without
+        // it -- a level's first frame -- by the steady clock, in
+        // milliseconds; 0 before any (Sprinting).
+        std::atomic<int64_t> g_worldSinceMs{ 0 };
+        std::atomic<uint32_t> g_sprinted{ 0 };
 
         std::atomic<uint32_t> g_statQueued{ 0 };
         std::atomic<uint32_t> g_statCompleted{ 0 };
@@ -675,6 +843,37 @@ namespace vk::renderer::detail
             // 150 ms: about 9 frames at 60 FPS. If we haven't heard from the
             // render thread in that window, assume it is idling (cutscene load).
             return (nowMs - lastMs) < 150;
+        }
+
+        // Whether the warm-up goes on at a loading screen's pace though the
+        // world is drawn: for kSprintMs from a level's first frame, where a
+        // list of known pipelines is in use (known_pipelines.h). The list is
+        // not always through when play begins. Modern Warfare 3's
+        // multiplayer hands a map's programs over fourteen seconds before
+        // its first frame; 120 of the list's pipelines are built in them and
+        // 170 are left, which the pauses of play (200 ms and half a
+        // compile's time after each) spread over the next sixty seconds,
+        // well into the match -- where five draws in a minute came to one
+        // of them before the warm-up had, and the renderer's thread stood
+        // still 32 to 74 ms for each: five of the match's eight longest
+        // frames. Black Ops' campaign was through its list 150 s after its
+        // first frame, a second before the cutscene ends and play begins (a
+        // K56, 4 December 2026). At 10 ms apart the match's are through in
+        // under twenty seconds, most of them the countdown's. The same
+        // pipelines, built in the same order, one at a time as before; what
+        // a level's first two minutes lose is the pause between two
+        // compiles, on a thread of lowered priority.
+        // MW2_WARMUP_SPRINT=0|1 says otherwise.
+        constexpr int64_t kSprintMs = 120000;
+        bool Sprinting()
+        {
+            static const int asked = env::Text("MW2_WARMUP_SPRINT") ? (env::Flag("MW2_WARMUP_SPRINT") ? 1 : 0) : -1;
+            if (asked == 0 || (asked < 0 && known::g_use.load(std::memory_order_relaxed) != known::kOn)) return false;
+            const int64_t since = g_worldSinceMs.load(std::memory_order_relaxed);
+            if (!since) return false;
+            using namespace std::chrono;
+            const int64_t nowMs = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+            return nowMs - since < kSprintMs;
         }
 
         // How many threads compile the pipelines draws are waiting for. The
@@ -729,6 +928,10 @@ namespace vk::renderer::detail
             // (warmup_progress.h), and before the caller's pause.
             progress::Settling settling(g_progress);
 
+            // One of a program the generated parameter's has taken the
+            // place of since it was queued (Supersede): nothing draws it.
+            if (warming && Superseded(item.recorded.pixelShader)) return {};
+
             {
                 std::lock_guard lock(g_pipelinesMutex);
                 if (g.pipelines.contains(key) || !g_building.insert(key).second) return {};
@@ -740,7 +943,7 @@ namespace vk::renderer::detail
             // translation of both with the consumer waiting.
             const Shader* vertex = nullptr;
             const Shader* pixel = nullptr;
-            {
+            const auto loaded = [&] {
                 std::lock_guard lock(g_shadersMutex);
                 auto vIt = g.shaders.find(key.vertexShader);
                 auto pIt = g.shaders.find(key.pixelShader);
@@ -750,7 +953,12 @@ namespace vk::renderer::detail
                     vertex = &vIt->second;
                     pixel = &pIt->second;
                 }
-            }
+            };
+            loaded();
+            // One the level is known to be drawn with, whose programs the
+            // title has loaded and no draw has been made with: they are
+            // built here, from what its loader handed over.
+            if (!vertex && warming && known::Made(key.vertexShader) && known::Made(key.pixelShader)) loaded();
             // Asked for again by the draw on every frame it is skipped:
             // said once per pipeline, and for at most 256 of them.
             static SaidOnce<PipelineKey, WordsHash> s_unloaded(256);
@@ -920,8 +1128,15 @@ namespace vk::renderer::detail
                 else if (RenderActive())
                 {
                     // Base 200 ms + half the compile time so a 500 ms compile
-                    // gives 450 ms of recovery rather than hammering immediately.
-                    sleepMs = 200 + int(tookMs / 2);
+                    // gives 450 ms of recovery rather than hammering immediately;
+                    // a loading screen's pause in a level's first seconds
+                    // (Sprinting).
+                    if (Sprinting())
+                    {
+                        sleepMs = 10;
+                        g_sprinted.fetch_add(1, std::memory_order_relaxed);
+                    }
+                    else sleepMs = 200 + int(tookMs / 2);
                 }
                 else
                 {
@@ -1031,6 +1246,143 @@ namespace vk::renderer::detail
         LOGI("warmup: %u thread%s for the pipelines draws wait for", threads, threads == 1 ? "" : "s");
     }
 
+    namespace known
+    {
+        // Under g_lock, and only while the list is in use (kOn): the
+        // pipelines of the list that name `name`, or all of it (`name` 0),
+        // go to the warm-up where both of their programs have been handed
+        // over and it has not been asked for them. Asked under the lock, so
+        // that a renderer going down (StopKnown) has either been asked
+        // before it stops the warm-up's threads or is not asked at all.
+        void Ask(uint64_t name)
+        {
+            std::vector<uint32_t> ready;
+            const auto consider = [&](uint32_t index) {
+                const vk::known::Pipeline& pipeline = g_list[index];
+                if (g_asked[index] || !g_programs.contains(pipeline.vertexShader) ||
+                    !g_programs.contains(pipeline.pixelShader))
+                    return;
+                g_asked[index] = 1;
+                ready.push_back(index);
+            };
+            if (name)
+                for (auto [at, end] = g_named.equal_range(name); at != end; ++at) consider(at->second);
+            else
+                for (uint32_t index = 0; index < g_list.size(); index++) consider(index);
+            if (ready.empty()) return;
+            // In the list's order, which is the order a run came to them in.
+            std::sort(ready.begin(), ready.end());
+            {
+                std::lock_guard lock(warmup::g_warmupMutex);
+                for (const uint32_t index : ready)
+                {
+                    const vk::known::Pipeline& pipeline = g_list[index];
+                    warmup::g_progress.Expect();
+                    warmup::g_warmupQueue.push_back({ Recorded{ pipeline.vertexShader, pipeline.pixelShader,
+                                                                 pipeline.colourFormat, pipeline.depthFormat,
+                                                                 pipeline.topology, 0, pipeline.blendControl,
+                                                                 pipeline.colourMask, 0, pipeline.samples } });
+                    warmup::g_statQueued.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+            g_pipelinesAsked.fetch_add(uint32_t(ready.size()), std::memory_order_relaxed);
+            StartWarmupScheduler();
+            warmup::g_warmupCv.notify_all();
+        }
+    }
+
+    void StartKnown()
+    {
+        std::lock_guard lock(known::g_lock);
+        known::Index();
+        // A list holds the formats of the device its runs were made on: one
+        // made with another depth format names pipelines no draw here asks
+        // for. And its names are of the programs as they are built with the
+        // alpha test: a run that draws with the ones built without it
+        // (MW2_UNTESTED_PROGRAMS) asks for other names.
+        uint32_t fitting = 0;
+        for (const vk::known::Pipeline& pipeline : known::g_list)
+            fitting += !pipeline.depthFormat || pipeline.depthFormat == uint32_t(g.depthFormat);
+        const bool whole = !vk::pipeline::LegacyMode() && !vk::pipeline::PipelineLibraries();
+        const bool on = g.knownPipelines && fitting == known::g_list.size() && fitting && whole && !g.untestedPrograms;
+        known::g_use.store(on ? known::kOn : known::kOff, std::memory_order_release);
+        const char* const asked = env::Text("MW2_KNOWN_PIPELINES");
+        if (!on)
+        {
+            // Said where the title has a list, or the switch asks for one:
+            // why this run compiles every pipeline at its first draw, as
+            // before.
+            if (!known::g_list.empty() || (asked && g.knownPipelines))
+                LOGI("renderer: the level's known pipelines are not compiled ahead: %s",
+                     known::g_list.empty() ? "this title has no list of them"
+                     : !AsyncPipelines() ? "pipelines are not compiled by the workers here (MW2_ASYNC_PIPELINES)"
+                     : !g.knownPipelines && asked ? "MW2_KNOWN_PIPELINES=0"
+                     : !g.knownPipelines ? "the list was made and measured on a Mali of one or two shader cores, which"
+                                           " this device is not; MW2_KNOWN_PIPELINES=1 to try it"
+                     : !whole ? "the device links pipelines from libraries, or has no dynamic rendering"
+                     : g.untestedPrograms ? "the run draws with the programs built without the alpha test"
+                                            " (MW2_UNTESTED_PROGRAMS), which the list does not name"
+                     : "the list is of a device with another depth format");
+            known::g_programs.clear();
+            return;
+        }
+        LOGI("renderer: the %zu pipelines this title's levels are known to be drawn with are compiled as its"
+             " loader hands over their programs, %zu programs so far (%s)", known::g_list.size(),
+             known::g_programs.size(), asked ? "MW2_KNOWN_PIPELINES" : "a Mali of one or two shader cores");
+        known::Ask(0);
+    }
+
+    void StopKnown()
+    {
+        std::lock_guard lock(known::g_lock);
+        if (known::g_use.load(std::memory_order_relaxed) != known::kOn) return;
+        // Nothing more is asked of the warm-up, whose threads the caller
+        // stops next; a renderer started again asks for the list afresh.
+        known::g_use.store(known::kWaiting, std::memory_order_release);
+        std::fill(known::g_asked.begin(), known::g_asked.end(), uint8_t(0));
+    }
+
+    void ReportKnown()
+    {
+        std::lock_guard lock(known::g_lock);
+        const uint32_t sprinted = warmup::g_sprinted.load();
+        // Where no list is in use the run's start has said why (StartKnown).
+        const bool used = known::g_use.load(std::memory_order_relaxed) != known::kOff && !known::g_list.empty();
+        if (used || sprinted)
+            LOGI("renderer: MW2_WARMUP_SPRINT: %u of the warm-up's pipelines were followed by a loading screen's"
+                 " pause while the world was drawn, in a level's first %lld s",
+                 sprinted, (long long)(warmup::kSprintMs / 1000));
+        if (!used) return;
+        uint32_t there = 0;
+        {
+            std::lock_guard pipelines(g_pipelinesMutex);
+            for (const vk::known::Pipeline& pipeline : known::g_list)
+            {
+                PipelineKey key;
+                key.vertexShader = pipeline.vertexShader;
+                key.pixelShader = pipeline.pixelShader;
+                key.colourFormat = pipeline.colourFormat;
+                key.depthFormat = pipeline.depthFormat;
+                key.topology = pipeline.topology;
+                key.blendControl = pipeline.blendControl;
+                key.colourMask = pipeline.colourMask & 0xF;
+                key.samples = pipeline.samples;
+                const auto found = g.pipelines.find(key);
+                there += found != g.pipelines.end() && found->second;
+            }
+        }
+        LOGI("renderer: MW2_KNOWN_PIPELINES: %zu pipelines in the list, %u of them built by the run's end; the"
+             " title made or bound %u vertex and %u pixel programs, its loader handed over %u and %u that were"
+             " not the last one's bytes again, %u names of the list's among them and %u vertex and %u pixel"
+             " programs it has no name for;"
+             " %u pipelines were asked of the warm-up before a draw asked, %u programs were there or built for"
+             " them and %u were not buildable under the name",
+             known::g_list.size(), there, known::g_bound[0].load(), known::g_bound[1].load(),
+             known::g_loaded[0].load(), known::g_loaded[1].load(),
+             known::g_handed.load(), known::g_unnamed[0].load(), known::g_unnamed[1].load(),
+             known::g_pipelinesAsked.load(), known::g_built.load(), known::g_refused.load());
+    }
+
     // A pipeline for the threads that build the ones draws wait for. `ahead`
     // where the look-ahead is on (State::lookAhead), for one it names or a
     // draw misses: behind the ones asked for so before it, which is the order
@@ -1051,6 +1403,51 @@ namespace vk::renderer::detail
         }
         StartWarmupScheduler();
         warmup::g_warmupCv.notify_all();
+    }
+
+    namespace
+    {
+        // The pixel program `by`, built with the generated parameter, takes
+        // the place of `pixel`, the same microcode without it
+        // (bindings::ParamGenProgram of `by`, which undoes itself): a title
+        // asks for the parameter with the program, so the pipelines a run
+        // from before the parameter recorded under `pixel` are drawn by
+        // nothing from here on. They leave the list, so the next start does
+        // not build them; the warm-up passes by the ones it has not reached
+        // (BuildTaken); and each is asked of it under the name that took its
+        // place, the same states, which the title is about to draw. Recorded
+        // again only when a draw asks for them (PipelineWhenReady). Nothing
+        // is read out of the cache for this: a title that never asks builds
+        // no such program and loses no record (superseded_records.h). On the
+        // consumer's thread, as ShaderFor is.
+        void Supersede(uint64_t pixel, uint64_t by)
+        {
+            std::vector<Recorded> dropped;
+            {
+                std::lock_guard lock(g_recordedMutex);
+                vk::superseded::Supersede(g_superseded, g.recorded, pixel, dropped);
+                vk::superseded::NoteVertices(g_supersededVertices, dropped);
+            }
+            if (dropped.empty()) return;
+            // A draw that did ask for one of them again would record it again.
+            for (const Recorded& record : dropped) g.awaited.recorded.erase(KeyOf(record));
+            NoteUnsaved();
+            {
+                std::lock_guard lock(warmup::g_warmupMutex);
+                for (const Recorded& record : dropped)
+                {
+                    warmup::g_progress.Expect();
+                    warmup::g_warmupQueue.push_back({ vk::superseded::Renamed(record, by) });
+                    warmup::g_statQueued.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+            StartWarmupScheduler();
+            warmup::g_warmupCv.notify_all();
+            LOGI("renderer: pixel program %016llX is drawn with the generated parameter: %zu recorded pipeline%s of it"
+                 " without leave%s the list and %s asked of the warm-up as %016llX",
+                 (unsigned long long)pixel, dropped.size(), dropped.size() == 1 ? "" : "s",
+                 dropped.size() == 1 ? "s" : "", dropped.size() == 1 ? "is" : "are", (unsigned long long)by);
+        }
     }
 
     // MW2_ASYNC_PIPELINES: the pipeline for a draw if it is built, and
@@ -1552,7 +1949,15 @@ namespace vk::renderer::detail
 
     void SetCutsceneActive(bool active)
     {
-        if (warmup::g_cutsceneActive.exchange(active, std::memory_order_relaxed) == active || !active) return;
+        if (warmup::g_cutsceneActive.exchange(active, std::memory_order_relaxed) == active) return;
+        if (!active)
+        {
+            // The world is drawn again from here (warmup::Sprinting).
+            using namespace std::chrono;
+            warmup::g_worldSinceMs.store(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(),
+                                         std::memory_order_relaxed);
+            return;
+        }
         // The world has just stopped being drawn: the draws' threads may
         // take the warm-up's queue (warmup::Worker). Under the lock they
         // wait with, or one about to wait would not hear it.
@@ -1603,21 +2008,46 @@ namespace vk::renderer::detail
     // storage nor a megabyte of words. A shader is never taken out of
     // g.shaders before Shutdown and its words never change, so the pointers
     // stay good.
+    bool SupersededMask(uint64_t pixel, uint32_t& interpolatorMask)
+    {
+        {
+            std::lock_guard lock(g_recordedMutex);
+            const auto note = g_supersededNotes.find(pixel);
+            if (note == g_supersededNotes.end()) return false;
+            interpolatorMask = note->second;
+        }
+        std::lock_guard lock(g_shadersMutex);
+        return !g.readBackSlots.contains(pixel);
+    }
+
     void WriteShaderCache()
     {
         const char* path = ShaderCachePath();
         if (!path) return;
         std::vector<Recorded> recorded;
+        vk::superseded::Names unwritten, superseded;
+        vk::superseded::Notes loadedNotes;
         {
             std::lock_guard lock(g_recordedMutex);
             recorded = g.recorded;
+            superseded = g_superseded;
+            loadedNotes = g_supersededNotes;
+            unwritten = vk::superseded::Unwritten(g_superseded, g_supersededVertices, recorded);
         }
         if (recorded.empty()) return;
         std::vector<std::pair<uint64_t, const Shader*>> shaders;
+        std::vector<std::pair<uint64_t, uint32_t>> notes;
         {
             std::lock_guard lock(g_shadersMutex);
+            notes = vk::superseded::NotesToWrite(superseded, loadedNotes, [](uint64_t name, uint32_t& mask) {
+                const auto found = g.shaders.find(name);
+                if (found == g.shaders.end() || !found->second.module) return false;
+                mask = found->second.translation.interpolatorMask;
+                return true;
+            });
             shaders.reserve(g.shaders.size());
-            for (const auto& [hash, shader] : g.shaders) shaders.emplace_back(hash, &shader);
+            for (const auto& [hash, shader] : g.shaders)
+                if (!unwritten.contains(hash)) shaders.emplace_back(hash, &shader);
         }
         const std::string tmpPath = std::string(path) + ".tmp";
         std::FILE* file = std::fopen(tmpPath.c_str(), "wb");
@@ -1642,19 +2072,26 @@ namespace vk::renderer::detail
         }
         if (writeOk && std::fwrite(recorded.data(), sizeof(Recorded), recorded.size(), file) != recorded.size())
             writeOk = false;
+        // Nothing, for a title that never asks: the file as it always was.
+        if (writeOk)
+        {
+            const std::vector<uint8_t> bytes = vk::superseded::EncodeNotes(notes);
+            if (!bytes.empty() && std::fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size()) writeOk = false;
+        }
 
         if (std::fclose(file) != 0) writeOk = false;
 
         if (writeOk)
         {
-            if (std::rename(tmpPath.c_str(), path) == 0)
+            std::error_code commitError;
+            if (file_commit::Replace(tmpPath, path, commitError))
             {
                 LOGI("renderer: wrote %zu shaders and %zu pipelines to %s",
                      shaders.size(), recorded.size(), path);
             }
             else
             {
-                LOGW("renderer: failed to commit shader cache to %s", path);
+                LOGW("renderer: failed to commit shader cache to %s (%s)", path, commitError.message().c_str());
                 std::remove(tmpPath.c_str());
             }
         }
@@ -1737,7 +2174,38 @@ namespace vk::renderer::detail
         if (header[3] && std::fread(wanted.data(), sizeof(Recorded), wanted.size(), file)
                              != wanted.size())
         { std::fclose(file); return; }
+        // What follows the records: the notes of the superseded programs, in
+        // a file written with some; anything else is ignored.
+        {
+            const long at = std::ftell(file);
+            if (at > 0 && at < fileSize)
+            {
+                std::vector<uint8_t> rest(size_t(fileSize - at));
+                if (std::fread(rest.data(), 1, rest.size(), file) == rest.size())
+                {
+                    std::lock_guard lock(g_recordedMutex);
+                    vk::superseded::DecodeNotes(rest.data(), rest.size(), g_supersededNotes);
+                }
+            }
+        }
         std::fclose(file);
+
+        // Not the ones a program with the generated parameter has taken the
+        // place of (Supersede): the file's shaders are all made by now, so
+        // every such program the run that wrote it drew is known.
+        {
+            size_t superseded = 0;
+            {
+                std::lock_guard lock(g_recordedMutex);
+                superseded = vk::superseded::Drop(g_superseded, wanted, g_supersededVertices);
+            }
+            if (superseded)
+            {
+                NoteUnsaved();
+                LOGI("renderer: %zu recorded pipelines of pixel programs drawn with the generated parameter since"
+                     " are left out of the warm-up and of the list", superseded);
+            }
+        }
 
         g.prewarmWanted = uint32_t(wanted.size());
         const bool hasFastLibraries = vk::pipeline::PipelineLibraries();
@@ -1830,6 +2298,53 @@ namespace vk::renderer::detail
 }
 
 void vk::renderer::SaveCaches() { detail::saver::Save(); }
+
+bool vk::renderer::LoadsWanted(bool pixel)
+{
+    namespace kept = detail::known;
+    // One load where no list is in use: a title asks this at its draws.
+    if (kept::g_use.load(std::memory_order_acquire) == kept::kOff) return false;
+    kept::g_bound[pixel].fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
+bool vk::renderer::LoadsDecided()
+{
+    return detail::known::g_use.load(std::memory_order_acquire) != detail::known::kWaiting;
+}
+
+bool vk::renderer::LoadedShader(bool pixel, const uint32_t* code, size_t words)
+{
+    // detail's own `known`, not the list's namespace of that name.
+    namespace kept = detail::known;
+    if (!code || !words || kept::g_use.load(std::memory_order_acquire) == kept::kOff) return false;
+    kept::g_loaded[pixel].fetch_add(1, std::memory_order_relaxed);
+    const uint64_t hash = ShaderHash(code, words);
+    std::lock_guard lock(kept::g_lock);
+    if (kept::g_use.load(std::memory_order_relaxed) == kept::kOff) return false;
+    kept::Index();
+    if (kept::g_list.empty())
+    {
+        kept::g_use.store(kept::kOff, std::memory_order_release);
+        return false;
+    }
+    std::shared_ptr<const std::vector<uint32_t>> microcode;
+    const size_t names = kept::g_names.Of(pixel, hash, [&](uint64_t name) {
+        const auto [program, fresh] = kept::g_programs.try_emplace(name);
+        if (!fresh) return;
+        if (!microcode) microcode = std::make_shared<const std::vector<uint32_t>>(code, code + words);
+        program->second.type = pixel ? shader::Type::Pixel : shader::Type::Vertex;
+        program->second.code = microcode;
+        kept::g_handed.fetch_add(1, std::memory_order_relaxed);
+        // Before the renderer is up the programs wait (StartKnown).
+        if (kept::g_use.load(std::memory_order_relaxed) == kept::kOn) kept::Ask(name);
+    });
+    // A program the list has no name for is not its to take: the caller has
+    // it built, or leaves it to its first draw, as it does where there is no
+    // list (shader_preload.cpp, vk::known::ToWorkers).
+    if (!names) kept::g_unnamed[pixel].fetch_add(1, std::memory_order_relaxed);
+    return names != 0;
+}
 
 void vk::renderer::PipelineWork(uint32_t& asked, uint32_t& built, uint64_t& longestBuildingMs)
 {

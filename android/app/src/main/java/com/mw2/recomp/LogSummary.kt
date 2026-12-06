@@ -66,6 +66,15 @@ object LogSummary {
     /** The cut marker's room: "... 1234567 lines cut ...\n". */
     private const val kCutMarkerRoom = 40
 
+    /**
+     * The header's line of the renderer ("device · backend · texture path"), or
+     * nothing when the process asked has none: the launcher has no Vulkan
+     * device, and a line made of the pipeline's defaults would say "none" and a
+     * CPU decoder on every phone. The game's own log has the right one.
+     */
+    internal fun rendererLine(renderer: String): String =
+        if (renderer.isBlank()) "" else renderer.split('|').joinToString(" · ")
+
     fun build(context: Context, renderer: String, sessionTail: String): String
     {
         val log = File(context.filesDir, "game.log").readTextTail(kScanBytes)
@@ -110,8 +119,8 @@ object LogSummary {
         return buildString {
             append(context.getString(R.string.game_title))
                 .append(" · build ").append(BuildConfig.BUILD_SHA).append('\n')
-            if (renderer.isNotBlank())
-                append(renderer.split('|').joinToString(" · ")).append('\n')
+            val rendererLine = rendererLine(renderer)
+            if (rendererLine.isNotEmpty()) append(rendererLine).append('\n')
             // Android's own word on the run's process: the only account of a
             // run that was killed, which wrote nothing itself.
             val exit = DeviceInfo.lastRunExit(context)

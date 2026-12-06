@@ -411,9 +411,10 @@ class GameActivity : AppCompatActivity(), NativeListener {
                     val notKnown = getString(R.string.hud_not_known)
                     val cpuStr = if (cpuUsagePercent >= 0f) String.format(Locale.US, "%.0f%%", cpuUsagePercent) else notKnown
                     val parts = cachedRendererInfo.split("|")
-                    val devName = if (parts.isNotEmpty() && parts[0].isNotEmpty()) parts[0] else "Vulkan Device"
-                    val renderMode = if (parts.size > 1) parts[1] else "Vulkan 1.1 Legacy RenderPass"
-                    val tcMode = if (parts.size > 2) parts[2] else "CPU Decompress Fallback"
+                    // Empty until the renderer has its device (nativeRendererInfo): not known yet, not a guess.
+                    val devName = if (parts.isNotEmpty() && parts[0].isNotEmpty()) parts[0] else notKnown
+                    val renderMode = if (parts.size > 1) parts[1] else notKnown
+                    val tcMode = if (parts.size > 2) parts[2] else notKnown
 
                     val battStr = if (battTemp > 0f) {
                         val chg = if (isCharging) getString(R.string.hud_battery_charging, battPct)
@@ -1209,6 +1210,12 @@ class GameActivity : AppCompatActivity(), NativeListener {
      */
     private val pictureShapeOfRun: Int by lazy { prefs.pictureShape }
 
+    /**
+     * Whether the phone's graphics chip is a Mali, where the Resolution scale sizes the 3D scene and not the
+     * picture (ResolutionScale).
+     */
+    private val onMali: Boolean by lazy { ResolutionScale.isMali(DeviceInfo.gpu(this)) }
+
     /** The pixels the renderer is given: the view's, times the resolution setting (Prefs.surfaceScale). */
     private fun surfaceSize(): Pair<Int, Int> {
         val scale = prefs.surfaceScale
@@ -1386,14 +1393,13 @@ class GameActivity : AppCompatActivity(), NativeListener {
         prefs.graphicsSummary().take(3).forEach { NativeBridge.nativeLog(false, "graphics: $it") }
         NativeBridge.nativeSetOption("MW2_SCALE", prefs.renderScale.toString())
         // The 3D scene: left to the runtime it follows the load; whole, it
-        // is the console's on every chip; smaller, one fixed share of it.
-        when (prefs.scene) {
-            GraphicsPresets.SCENE_WHOLE -> {
-                NativeBridge.nativeSetOption("MW2_SCENE_DYNAMIC", "0")
-                NativeBridge.nativeSetOption("MW2_SCENE", "console")
-            }
-            GraphicsPresets.SCENE_SMALLER ->
-                NativeBridge.nativeSetOption("MW2_SCENE_SHARE", GraphicsPresets.SMALLER_PERCENT.toString())
+        // is the console's on every chip; smaller, one fixed share of it. On
+        // a Mali the Resolution scale is its size (ResolutionScale).
+        val resolution = prefs.sceneResolution
+        ResolutionScale.logLine(prefs.scene, (prefs.resolutionScale * 100f).roundToInt(), resolution, onMali)
+            ?.let { NativeBridge.nativeLog(false, "graphics: $it") }
+        for ((name, value) in ResolutionScale.sceneOptions(prefs.scene, resolution, onMali)) {
+            NativeBridge.nativeSetOption(name, value)
         }
         // Modern Warfare 2 alone has the hook (runtime/model_detail.cpp).
         if (!Title.isMw3) NativeBridge.nativeSetOption("MW2_LOD_BIAS", prefs.detailBias.toString())
@@ -1402,6 +1408,8 @@ class GameActivity : AppCompatActivity(), NativeListener {
         // to a slower one of the rates this screen shows evenly.
         NativeBridge.nativeSetOption("MW2_FPS_AUTO", if (prefs.fpsFollowsDevice) "1" else "")
         NativeBridge.nativeSetOption("MW2_FPS_STEPS", prefs.fpsSteps.joinToString(","))
+        // The rate of each mode, for the surface's vote (runtime/frame_rate.h ModeRate).
+        NativeBridge.nativeSetOption("MW2_DISPLAY_MODES", prefs.displayModeRates.joinToString(","))
         NativeBridge.nativeSetOption("MW2_SHARPEN", prefs.sharpening.toString())
         // Unset leaves the sun's shadows to the runtime's choice for the
         // chip and the title.
@@ -1679,9 +1687,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
         rows.add(GameMenu.Choice(getString(R.string.menu_preset), presets, preset) { chooseGraphicsPreset(it) })
 
         val percents = (35..100 step 5).toList()
+        // On a Mali the row sizes the 3D scene, which is sized where the game starts.
         rows.add(GameMenu.Choice(
-            getString(R.string.menu_resolution), percents.map { getString(R.string.menu_percent, it) },
+            getString(ResolutionScale.menuLabel(onMali)), percents.map { getString(R.string.menu_percent, it) },
             nearest(percents, (prefs.resolutionScale * 100f).roundToInt()),
+            afterRestart = ResolutionScale.afterRestart(onMali),
         ) {
             advanced {
                 prefs.resolutionScale = percents[it] / 100f

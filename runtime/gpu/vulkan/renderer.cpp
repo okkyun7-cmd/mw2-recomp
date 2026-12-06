@@ -40,6 +40,7 @@ void vk::renderer::StoodForPipelines(uint64_t& microseconds, uint64_t& times) { 
 #include "display_table.h"
 #include "gpu_time.h"
 #include "texture_cache.h"
+#include "known_pipelines.h"
 #include "sharpen.h"
 #include "../memory_watch.h"
 #include "../../guest_memory.h"
@@ -66,6 +67,22 @@ namespace
         bool checked = false, current = true;
         std::string gameFolder, why, device;
     } g_compiled;
+}
+
+namespace
+{
+    // A Mali of one or two shader cores by the kernel's count: the class of
+    // device the lists of known pipelines were made and measured on (the
+    // K56, known_pipelines.h).
+    bool SmallMali()
+    {
+#ifdef MW2_ANDROID
+        const uint32_t cores = android::perf::MaliCores();
+        return cores == 1 || cores == 2;
+#else
+        return false;
+#endif
+    }
 }
 
 void vk::renderer::CheckCompiledShaders(const std::string& gameFolder)
@@ -242,7 +259,7 @@ bool vk::renderer::Initialise()
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_STENCIL_RESOLVE_PROPERTIES };
         VkPhysicalDeviceProperties2 properties2{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 };
         properties2.pNext = &resolve;
-        const bool modern = properties.apiVersion >= VK_API_VERSION_1_2;
+        const bool modern = vk::pipeline::ApiVersion() >= VK_API_VERSION_1_2;
         if (modern || vk::pipeline::DeviceHasExtension(g.physical, VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME))
             vkGetPhysicalDeviceProperties2(g.physical, &properties2);
         const bool depthResolve =
@@ -297,6 +314,24 @@ bool vk::renderer::Initialise()
             if (g.untestedPrograms)
                 LOGI("renderer: a draw with the alpha test off uses its pixel program built without the test"
                      " (MW2_UNTESTED_PROGRAMS)");
+            // The pipelines the title's levels are known to be drawn with are
+            // compiled as its loader hands over their programs
+            // (known_pipelines.h, State::knownPipelines). Unset: on the
+            // class of device the lists were made and measured on, where a
+            // first visit compiles its pipelines one at a time for a tenth
+            // to a third of a second each; every other device compiles each
+            // at its first draw, as before. MW2_KNOWN_PIPELINES=1 or 0 says
+            // otherwise, and StartKnown has the rest of what a list needs.
+            {
+                const char* const known = env::Text("MW2_KNOWN_PIPELINES");
+                g.knownPipelines = AsyncPipelines() && (known ? env::Flag("MW2_KNOWN_PIPELINES")
+                                                              : vk::known::OnByDefault(properties.vendorID == kArm, SmallMali(),
+                                                                                       vk::known::ThisTitle()));
+            }
+            g.paramGen = !env::Flag("MW2_NO_PARAM_GEN");
+            if (!g.paramGen)
+                LOGI("renderer: no pixel program is given the generated parameter (MW2_NO_PARAM_GEN): a program"
+                     " that reads the pixel's position finds nought, as before there was one");
             const char* const stays = env::Text("MW2_DEPTH_ONLY_STAYS");
             g.depthOnlyStays = stays ? env::Flag("MW2_DEPTH_ONLY_STAYS") : properties.vendorID == kArm;
             if (g.depthOnlyStays)
@@ -570,39 +605,39 @@ bool vk::renderer::Initialise()
         LOGI("renderer: MW2_NO_MERGE: every draw is a hardware draw of its own");
 
     // Before any command is recorded: the recorder thread only reads these.
-    // On Vulkan 1.3 core devices (Mali, Tensor, etc.), the commands may be exported
-    // without the KHR / EXT suffix. Check both.
-    const auto command = [](const char* name, const char* fallback = nullptr) {
-        PFN_vkVoidFunction ptr = vkGetDeviceProcAddr(g.device, name);
-        if (!ptr && fallback)
-            ptr = vkGetDeviceProcAddr(g.device, fallback);
-        return ptr;
+    // By the names the device was created for (device_commands.h): the
+    // extension's where it was made with it, Vulkan 1.3's own where it works
+    // at 1.3. The driver self-test asks the same question of the same list
+    // (selftest.cpp), so a device it passes is one this accepts.
+    const auto lookup = [](const char* name) {
+        return reinterpret_cast<vk::device_commands::Function>(vkGetDeviceProcAddr(g.device, name));
     };
-    dispatch.beginRendering = PFN_vkCmdBeginRenderingKHR(command("vkCmdBeginRenderingKHR", "vkCmdBeginRendering"));
-    dispatch.endRendering = PFN_vkCmdEndRenderingKHR(command("vkCmdEndRenderingKHR", "vkCmdEndRendering"));
-    dispatch.setCullMode = PFN_vkCmdSetCullModeEXT(command("vkCmdSetCullModeEXT", "vkCmdSetCullMode"));
-    dispatch.setFrontFace = PFN_vkCmdSetFrontFaceEXT(command("vkCmdSetFrontFaceEXT", "vkCmdSetFrontFace"));
-    dispatch.setDepthTestEnable = PFN_vkCmdSetDepthTestEnableEXT(command("vkCmdSetDepthTestEnableEXT", "vkCmdSetDepthTestEnable"));
-    dispatch.setDepthWriteEnable = PFN_vkCmdSetDepthWriteEnableEXT(command("vkCmdSetDepthWriteEnableEXT", "vkCmdSetDepthWriteEnable"));
-    dispatch.setDepthCompareOp = PFN_vkCmdSetDepthCompareOpEXT(command("vkCmdSetDepthCompareOpEXT", "vkCmdSetDepthCompareOp"));
-    dispatch.setStencilTestEnable = PFN_vkCmdSetStencilTestEnableEXT(command("vkCmdSetStencilTestEnableEXT", "vkCmdSetStencilTestEnable"));
-    dispatch.setStencilOp = PFN_vkCmdSetStencilOpEXT(command("vkCmdSetStencilOpEXT", "vkCmdSetStencilOp"));
+    namespace dc = vk::device_commands;
+    dc::Resolved commands;
+    const std::string refusal = dc::Refusal(lookup, vk::pipeline::CommandRoute(), vk::pipeline::LegacyMode(), &commands);
+    dispatch.beginRendering = PFN_vkCmdBeginRenderingKHR(commands.address[dc::kBeginRendering]);
+    dispatch.endRendering = PFN_vkCmdEndRenderingKHR(commands.address[dc::kEndRendering]);
+    dispatch.setCullMode = PFN_vkCmdSetCullModeEXT(commands.address[dc::kSetCullMode]);
+    dispatch.setFrontFace = PFN_vkCmdSetFrontFaceEXT(commands.address[dc::kSetFrontFace]);
+    dispatch.setDepthTestEnable = PFN_vkCmdSetDepthTestEnableEXT(commands.address[dc::kSetDepthTestEnable]);
+    dispatch.setDepthWriteEnable = PFN_vkCmdSetDepthWriteEnableEXT(commands.address[dc::kSetDepthWriteEnable]);
+    dispatch.setDepthCompareOp = PFN_vkCmdSetDepthCompareOpEXT(commands.address[dc::kSetDepthCompareOp]);
+    dispatch.setStencilTestEnable = PFN_vkCmdSetStencilTestEnableEXT(commands.address[dc::kSetStencilTestEnable]);
+    dispatch.setStencilOp = PFN_vkCmdSetStencilOpEXT(commands.address[dc::kSetStencilOp]);
     if ((dispatch.multiDraw = vk::pipeline::MultiDraw()))
     {
-        dispatch.drawMulti = PFN_vkCmdDrawMultiEXT(command("vkCmdDrawMultiEXT"));
+        dispatch.drawMulti = PFN_vkCmdDrawMultiEXT(vkGetDeviceProcAddr(g.device, "vkCmdDrawMultiEXT"));
         if (!dispatch.drawMulti) dispatch.multiDraw = 0;
     }
-    if (!dispatch.beginRendering || !dispatch.endRendering || !dispatch.setCullMode ||
-        !dispatch.setStencilOp)
+    if (!refusal.empty())
     {
-        if (!vk::pipeline::LegacyMode())
-        {
-            LOGW("renderer: the device did not give dynamic rendering or dynamic state commands");
-            RollbackInitialise();
-            return false;
-        }
-        LOGI("renderer: running in legacy mode without dynamic rendering / dynamic state commands");
+        LOGW("renderer: %s", refusal.c_str());
+        RollbackInitialise();
+        return false;
     }
+    if (!commands.Complete())
+        LOGI("renderer: running in legacy mode without dynamic rendering / dynamic state commands (%s)",
+             commands.missing.c_str());
 
     // The pool's sizes in the order the kinds may be absent from the end:
     // the texels are moved up where there is no uniform block.
@@ -721,6 +756,7 @@ bool vk::renderer::Initialise()
     vk::pipeline::LogDeviceSummary();
     StartPreparing();
     PrewarmFromCache();
+    StartKnown();
     vk::pipeline::OnDeviceLost(EndRunOnLostDevice);
     vk::record::Start(MakeGatheredDraws);
     g.ready = true;
@@ -735,7 +771,9 @@ void vk::renderer::Shutdown()
     // last frames are still on the GPU, and they use it -- and the last
     // commands may still be with the recorder thread.
     vk::record::Stop();
+    StopKnown();
     StopWarmupScheduler();
+    ReportKnown();
     vkDeviceWaitIdle(g.device);
     vk::gpu_time::Stop();
     StopPassTimes();

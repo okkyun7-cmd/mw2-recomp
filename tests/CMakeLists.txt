@@ -49,6 +49,16 @@ add_executable(durable-test
 target_include_directories(durable-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME durable COMMAND durable-test)
 
+# ---- the commit of a file written beside its place -------------------------
+# The shader cache is saved as "<cache>.tmp" renamed onto the cache. std::rename
+# fails on Windows when the cache is there, so a Windows run saved it once and
+# logged "failed to commit shader cache" at every save after (file_commit.h).
+# Written twice: the second content is what is read back.
+add_executable(file-commit-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/file_commit_test.cpp")
+target_include_directories(file-commit-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME file-commit COMMAND file-commit-test)
+
 # ---- achievements ----------------------------------------------------------
 # The SPA's reader on an XDBF made in the test and on damaged ones, the XEX
 # resource the SPA is found by, the unlock file (once only, on disk before the
@@ -195,6 +205,19 @@ add_executable(parallel-pipelines-test
 target_include_directories(parallel-pipelines-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME parallel-pipelines COMMAND parallel-pipelines-test)
 
+# ---- which names a device's dynamic rendering commands are asked for by -------
+# The renderer and the driver self-test ask one list the same way
+# (runtime/gpu/vulkan/device_commands.h): the extension's names where the device
+# was made with it, Vulkan 1.3's own where it works at 1.3, which needs an
+# instance made for 1.3 (Discord C0322: Turnip 1.3 on Android 10, whose loader
+# says 1.1; the test passed the driver and the renderer refused it).
+add_executable(device-commands-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/device_commands_test.cpp")
+target_include_directories(device-commands-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+target_compile_definitions(device-commands-test PRIVATE
+    MW2_VULKAN_SOURCES="${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME device-commands COMMAND device-commands-test)
+
 # ---- what a ring batch that has run for seconds is ----------------------------
 # The hang monitor's rule (runtime/gpu/batch_watch.h): a batch that took its
 # seconds standing still for a level's pipelines is not a hang, whatever stage
@@ -215,6 +238,27 @@ add_executable(warmup-progress-test
 target_include_directories(warmup-progress-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 target_link_libraries(warmup-progress-test PRIVATE Threads::Threads)
 add_test(NAME warmup-progress COMMAND warmup-progress-test)
+
+# ---- a title's busy waits that sleep -----------------------------------------
+# Which devices a title's waits sleep on unless a switch says otherwise (the
+# class they were measured on alone, runtime/busy_waits.h), and how long a
+# job worker that sleeps where it goes round its batches keeps a new batch
+# waiting: one sleep at most, against a queue like the title's
+# (runtime/jq_laps.h).
+add_executable(busy-waits-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/busy_waits_test.cpp")
+target_include_directories(busy-waits-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME busy-waits COMMAND busy-waits-test)
+
+# ---- the pipelines a level is known to be drawn with -------------------------
+# How a program the title has just loaded is told to be one the app's list
+# names (runtime/gpu/vulkan/known_pipelines.h), under every name a draw asks
+# for it by and under none a list does not hold, and that the lists the app
+# is built with are well formed.
+add_executable(known-pipelines-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/known_pipelines_test.cpp")
+target_include_directories(known-pipelines-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME known-pipelines COMMAND known-pipelines-test)
 
 # ---- how much the sound sink holds beyond what the device takes at once ------
 # The mixer's lateness and the device's silences (runtime/audio_cushion.h): a
@@ -273,6 +317,59 @@ add_executable(untested-program-test
     "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp")
 target_include_directories(untested-program-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME untested-program COMMAND untested-program-test)
+
+# ---- a pixel program's generated parameter ---------------------------------
+# Where the title asks for it, a pixel program finds the pixel's place on the
+# title's surface and the primitive's kind in a temporary (World at War's
+# soft sprites fade against the depth there). Without it the module is what
+# it was; the name, the primitive's flags and the image's pixel to the
+# title's under a scale, for another target and for the scene drawn smaller.
+add_executable(param-gen-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/param_gen_test.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
+    "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp")
+target_include_directories(param-gen-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME param-gen COMMAND param-gen-test)
+
+# ---- the generated parameter, drawn ----------------------------------------
+# The same module put before a Vulkan driver: a triangle over a small float
+# target, every pixel read back. The face's sign under both of the register's
+# windings, both ways round, under a viewport of negative and of positive
+# height, with the winding set at the draw and built into the pipeline; the
+# place under a scale and for the scene drawn smaller; a line, a point and a
+# rectangle list. Made where there is a loader to link, under Linux (Mesa's
+# lavapipe is device enough; not tried in a Windows build); skipped where no
+# device is found.
+if(TARGET Vulkan::Vulkan AND NOT WIN32)
+    add_executable(param-gen-draw-test
+        "${CMAKE_CURRENT_SOURCE_DIR}/param_gen_draw_test.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/pipeline.cpp"
+        "${MW2_RUNTIME}/gpu/vulkan/bc_decoder.cpp")
+    target_compile_definitions(param-gen-draw-test PRIVATE MW2_HAVE_VULKAN=1)
+    target_include_directories(param-gen-draw-test PRIVATE "${MW2_RUNTIME}" "${MW2_RUNTIME}/gpu/vulkan")
+    target_link_libraries(param-gen-draw-test PRIVATE Vulkan::Vulkan)
+    add_test(NAME param-gen-draw COMMAND param-gen-draw-test)
+    set_tests_properties(param-gen-draw PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()
+
+# ---- the records a program with the generated parameter took the place of --
+# A program drawn with the parameter goes by another name. The pipelines a run
+# from before the parameter recorded under the old one leave the list when the
+# new program is first built, so they are not built at every start for ever;
+# a title that never asks writes its cache back byte for byte.
+add_executable(superseded-records-test "${CMAKE_CURRENT_SOURCE_DIR}/superseded_records_test.cpp")
+target_include_directories(superseded-records-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME superseded-records COMMAND superseded-records-test)
+
+# ---- a recorded command stream is played only when it is whole -------------
+# The replay executes a recording's records as it reads them; a file whose
+# run ended before the recording did stops short. Its records must chain from
+# the header to an End record at the file's last byte, or nothing is played.
+add_executable(stream-format-test "${CMAKE_CURRENT_SOURCE_DIR}/stream_format_test.cpp")
+target_include_directories(stream-format-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME stream-format COMMAND stream-format-test)
 
 add_executable(relaxed-pixels-test
     "${CMAKE_CURRENT_SOURCE_DIR}/relaxed_pixels_test.cpp"
@@ -363,12 +460,37 @@ add_executable(adaptive-test
 target_include_directories(adaptive-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME adaptive COMMAND adaptive-test)
 
+# The shares of its width the 3D scene is drawn at and the steps a run goes
+# through (runtime/scene_share.h): MW2_SCENE_SHARE, MW2_SCENE_FLOOR and
+# MW2_SCENE_CEILING, which the app's Resolution scale gives on a Mali.
+add_executable(scene-share-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/scene_share_test.cpp")
+target_include_directories(scene-share-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME scene-share COMMAND scene-share-test)
+
 # What paces a frame-rate limit (runtime/frame_rate.h): the console's blank
 # at 60, 30 and 20, the display at its own rate, the limiter for the rest.
 add_executable(frame-rate-test
     "${CMAKE_CURRENT_SOURCE_DIR}/frame_rate_test.cpp")
 target_include_directories(frame-rate-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME frame-rate COMMAND frame-rate-test)
+
+# A press shorter than a frame is a press (runtime/tap_latch.h): a tap between two
+# reads of the pad is seen once, a held button as long as it is held and no longer,
+# a trigger the same at its pulled point; and the Android pad itself
+# (runtime/android/input.cpp, the real file with the log and the view stubbed),
+# driven as the app drives it: the touch controls, a physical pad, the sticks left alone.
+add_executable(tap-latch-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/tap_latch_test.cpp")
+target_include_directories(tap-latch-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME tap-latch COMMAND tap-latch-test)
+
+add_executable(android-input-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/android_input_test.cpp"
+    "${MW2_RUNTIME}/android/input.cpp")
+target_include_directories(android-input-test PRIVATE "${MW2_RUNTIME}" "${MW2_RUNTIME}/android")
+target_compile_definitions(android-input-test PRIVATE MW2_ANDROID)
+add_test(NAME android-input COMMAND android-input-test)
 
 # ---- the DemonWare lobby stand-in ------------------------------------------
 # What MW3's multiplayer logs on to instead of its publisher's servers
@@ -603,6 +725,16 @@ add_executable(unlock-raised-test
     "${CMAKE_CURRENT_SOURCE_DIR}/unlock_raised_test.cpp")
 target_include_directories(unlock-raised-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME unlock-raised COMMAND unlock-raised-test)
+
+# ---- D3D's frames-a-second counter in whole blanks ---------------------------
+# The rule World at War's effects' budget is answered by (runtime/
+# blank_locked_rate.h): the title's own measure of a steady 60 reads 60 in
+# every frame, a frame more than a quarter of a blank late reads 30, then 20,
+# and 60 and above stays as measured.
+add_executable(blank-locked-rate-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/blank_locked_rate_test.cpp")
+target_include_directories(blank-locked-rate-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME blank-locked-rate COMMAND blank-locked-rate-test)
 
 # ---- the graphics driver's variables from a game folder's .env ---------------
 # settings::LoadDriverVariables (runtime/settings.cpp): the Android app's only

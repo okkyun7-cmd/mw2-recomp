@@ -180,9 +180,12 @@
     <string name="advanced_graphics_hint">Cada ajuste de un preajuste por separado: resolución, límite de FPS, sombras del sol, multiplicador de renderizado, resolución dinámica y controlador gráfico. Si cambias uno, el preajuste pasa a Personalizado.</string>
     <string name="section_advanced">Gráficos avanzados</string>
     <string name="advanced_intro">La resolución, el límite de FPS y las sombras del sol también se pueden cambiar en el menú del juego mientras juegas, y se aplican al instante. El multiplicador de renderizado, la resolución dinámica y el controlador gráfico se aplican la próxima vez que se inicie el juego.</string>
+    <string name="advanced_intro_mali">El límite de FPS y las sombras del sol también se pueden cambiar en el menú del juego mientras juegas, y se aplican al instante. La escala de resolución (en este chip fija el tamaño de la escena 3D), el multiplicador de renderizado, la resolución dinámica y el controlador gráfico se aplican la próxima vez que se inicie el juego.</string>
     <string name="advanced_back">Volver a Gráficos</string>
     <string name="resolution">Escala de resolución: %1$d%%</string>
     <string name="resolution_hint">La proporción de píxeles de la pantalla con la que se genera la imagen; la pantalla la amplía. Entre un 60 y un 75% iguala casi la imagen de la propia consola.</string>
+    <string name="resolution_mali">Escala de resolución (escena 3D): %1$d%%</string>
+    <string name="resolution_hint_mali">En este chip gráfico (un Mali) esto fija el tamaño de la escena 3D y no el de toda la imagen: el ancho máximo con el que se dibuja la escena. Mientras no muevas el control deslizante, la escena se dibuja como antes: completa, y más pequeña solo mientras el chip gráfico va con retraso. Los valores más bajos hacen que empiece más pequeña, hasta un 35%. Los menús y el HUD se mantienen nítidos. Hay que reiniciar el juego.</string>
     <string name="render_scale">Multiplicador de renderizado: %1$dx</string>
     <string name="render_scale_hint">Dibuja todo dos o tres veces más ancho y alto que la consola, para bordes más nítidos, con dos a cuatro veces más trabajo para el chip gráfico. Hay que reiniciar el juego.</string>
     <string name="scene">Resolución dinámica: %1$s</string>
@@ -427,6 +430,7 @@
     <string name="menu_bots">Bots en mis partidas</string>
     <string name="menu_bots_none">Ninguno</string>
     <string name="menu_resolution">Escala de resolución</string>
+    <string name="menu_resolution_mali">Escala de resolución (escena 3D)</string>
     <string name="menu_percent">%1$d%%</string>
     <string name="menu_sharpening">Nitidez</string>
     <string name="menu_fps_limit">Límite de FPS</string>

@@ -23,6 +23,7 @@
 #include "util.h"
 #include "../registers.h"
 #include "../texture.h"
+#include "../../scene_share.h"
 #include "../../adaptive.h"
 #include "../../env.h"
 #include "../../stutters.h"
@@ -340,6 +341,15 @@ namespace vk::renderer::detail
         // are not shaded. Off unless MW2_UNTESTED_PROGRAMS=1, a Mali
         // included (renderer.cpp).
         bool untestedPrograms = false;
+        // The pipelines the title's levels are known to be drawn with
+        // (known_pipelines.h) are compiled as its loader hands over their
+        // programs. On by default on the class of device the lists were
+        // made on (renderer.cpp); MW2_KNOWN_PIPELINES=0|1 says.
+        bool knownPipelines = false;
+        // A pixel program drawn where the title asks for the generated
+        // parameter and reads its temporary is the one built with it
+        // (bindings::ParamGenProgram). On unless MW2_NO_PARAM_GEN=1.
+        bool paramGen = true;
         // A draw that writes no colour stays in the open instance where its
         // depth surface is that instance's (renderer_draw.cpp), by the key
         // of the colour surface open. A Mali's default;
@@ -754,20 +764,14 @@ namespace vk::renderer::detail
         // of its surfaces while the graphics chip is late with a frame.
         struct Scene
         {
-            // The shares of the scene's width and height it is drawn at.
-            // The last two are for a chip nobody here has measured, which
-            // starts at the console's scene whatever it is: at 58% that
-            // scene is the 582x336 an Adreno 650's own smaller one comes
-            // down to.
-            // The two after those are for a chip still far behind at 58%,
-            // and only where the scene may go that far (`levels`): 50% is
-            // the 512x300 the smallest scene a title is given is.
-            static constexpr float kShares[] = { 1.0f, 0.92f, 0.84f, 0.76f, 0.70f, 0.64f, 0.58f, 0.50f, 0.42f };
-            static constexpr uint32_t kLevels = uint32_t(std::size(kShares));
-            static constexpr uint32_t kUsualLevels = 7;
-            // How many of the shares this run steps through: the usual ones,
-            // and on a Mali the two below (MW2_SCENE_FLOOR=<percent> says).
-            uint32_t levels = kUsualLevels;
+            // The shares of the scene's width and height it is drawn at
+            // (runtime/scene_share.h).
+            static constexpr uint32_t kLevels = scene_share::kLevels;
+            // How many of the shares this run steps through, and which is
+            // the first, where the scene starts and the most it is drawn at:
+            // the usual ones, and on a Mali the three below (MW2_SCENE_FLOOR
+            // and MW2_SCENE_CEILING say; scene_share::Plan).
+            uint32_t levels = scene_share::kUsualLevels, top = 0;
             bool on = false;
             // MW2_SCENE_SHARE: no stepping, one step, or it and the whole
             // scene in turn every so many frames.
@@ -1442,9 +1446,10 @@ namespace vk::renderer::detail
     // them, its stage's pipeline library. `readBack`: the slots a pixel
     // program undoes the console's gamma curve in; `untested`: without the
     // alpha test; `unclipped`: a vertex program with its depth clamped into
-    // the clip volume. Any thread.
+    // the clip volume; `paramGen`: the temporary a pixel program's generated
+    // parameter is in. Any thread.
     Shader BuildShader(shader::Type type, const uint32_t* code, size_t words, uint32_t readBack = 0,
-                       bool untested = false, bool unclipped = false);
+                       bool untested = false, bool unclipped = false, uint32_t paramGen = shader::kNoParamGen);
     // A shader compiled since the title loaded it, moved into `out`; waits for
     // one still compiling. False if it was never handed over.
     bool TakePrepared(uint64_t hash, Shader& out);
@@ -1524,6 +1529,12 @@ namespace vk::renderer::detail
     // pipelines, or what the driver's cache holds. Any thread.
     void NoteUnsaved();
     void WriteShaderCache();
+    // The interpolators a pixel program read that a program with the
+    // generated parameter has taken the place of, from the cache's note or
+    // the module, where the module need not be made again to know it; false
+    // for any other program, and for one with a read-back
+    // (superseded_records.h). Consumer's thread.
+    bool SupersededMask(uint64_t pixel, uint32_t& interpolatorMask);
     // Both written whole, once the threads that add to them have stopped.
     void SaveCachesAtEnd();
     void PrewarmFromCache();
@@ -1547,6 +1558,13 @@ namespace vk::renderer::detail
     void SetCutsceneActive(bool active);
     void StartWarmupScheduler();
     void StopWarmupScheduler();
+    // The list of known pipelines (known_pipelines.h): whether this run uses
+    // it, once the device is known, and the programs handed over before
+    // then; nothing more asked of the warm-up, before its threads stop; and
+    // what the run made of the list, for the log.
+    void StartKnown();
+    void StopKnown();
+    void ReportKnown();
     // Called by renderer_frame after each vkQueueSubmit so the warmup worker
     // can throttle pipeline compilation during active rendering.
     void NoteRenderSubmit();

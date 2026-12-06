@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var quitButton: Button
     private lateinit var detailTitle: TextView
     private lateinit var detailText: TextView
+    private lateinit var detailScroll: android.widget.ScrollView
     private lateinit var versionTag: TextView
     private lateinit var directLaunchSwitch: androidx.appcompat.widget.SwitchCompat
     /** The disc image an app of one title would install from: a path, or the document the player chose for the build. */
@@ -154,6 +155,7 @@ class MainActivity : AppCompatActivity() {
         quitButton = findViewById(R.id.entry_quit)
         detailTitle = findViewById(R.id.detail_title)
         detailText = findViewById(R.id.detail_text)
+        detailScroll = findViewById(R.id.detail_scroll)
         versionTag = findViewById(R.id.version_tag)
         directLaunchSwitch = findViewById(R.id.direct_launch_switch)
         displayNotice = findViewById(R.id.display_notice)
@@ -1248,6 +1250,7 @@ class MainActivity : AppCompatActivity() {
     private fun showDetail(title: String, text: String) {
         detailTitle.text = title
         detailText.text = text
+        detailScroll.scrollTo(0, 0)
         detailIsPlay = false
     }
 

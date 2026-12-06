@@ -60,10 +60,8 @@ namespace vk::renderer::detail
         {
             State::Scene& scene = g.scene;
             scene.level = level;
-            const float share = State::Scene::kShares[level];
-            // Even, as the title's own sizes are.
-            scene.drawnWidth = level ? uint32_t(std::lround(float(scene.width) * share / 2.0f)) * 2 : scene.width;
-            scene.drawnHeight = level ? uint32_t(std::lround(float(scene.height) * share / 2.0f)) * 2 : scene.height;
+            scene.drawnWidth = scene_share::Part(scene.width, level);
+            scene.drawnHeight = scene_share::Part(scene.height, level);
         }
 
         // What a frame is given: the display's period, or the limit's where
@@ -78,7 +76,7 @@ namespace vk::renderer::detail
 
         double Pixels(uint32_t level)
         {
-            const float share = State::Scene::kShares[level];
+            const float share = scene_share::kShares[level];
             return double(share) * double(share);
         }
     }
@@ -102,9 +100,16 @@ namespace vk::renderer::detail
         if (!asked) on = adaptive::On();
         // Diagnostic, MW2_SCENE_SHARE=<percent>[,<frames>]: that share for the
         // whole run, or it and the whole scene in turn, so many frames each
-        // -- two pictures of one view, to compare.
+        // -- two pictures of one view, to compare. The Android app gives it
+        // on a Mali for a Resolution scale below the scene's usual size
+        // under a scene that does not follow the load.
         unsigned fixed = 0, turn = 0;
         if (const char* const share = env::Text("MW2_SCENE_SHARE")) std::sscanf(share, "%u,%u", &fixed, &turn);
+        // MW2_SCENE_CEILING=<percent>: the most the scene is drawn at, where
+        // it starts and where it steps up to again. Where nothing steps it,
+        // that is the share it is drawn at all the time.
+        const uint64_t ceiling = env::Number("MW2_SCENE_CEILING", 0);
+        if (!on && !fixed && ceiling && ceiling < 100) fixed = unsigned(ceiling);
         if (!on && !fixed) return false;
         const render::Size size = render::SceneAsked(), frame = render::Frame();
         // A surface is a whole number of EDRAM tiles wide, and the scene's
@@ -123,7 +128,9 @@ namespace vk::renderer::detail
         // How far down it steps: to 58% of its width, and on a Mali to 42%
         // while the chip is still half a frame and more behind at that (the
         // one measured, a Mali-G57 with one shader core, takes four frames'
-        // time over Call of Duty 4's at 58%).
+        // time over Call of Duty 4's at 58%). A ceiling below that is the
+        // floor as well (scene_share::Plan): the scene the player asked for
+        // is not drawn smaller than that under load.
         {
             constexpr uint32_t kArm = 0x13B5;
             VkPhysicalDeviceProperties device{};
@@ -133,28 +140,31 @@ namespace vk::renderer::detail
             // of the console's is.
             const uint64_t floor = env::Number("MW2_SCENE_FLOOR",
                                                device.vendorID == kArm && frame != render::kSmallFrame ? 42 : 58);
-            scene.levels = 1;
-            while (scene.levels < State::Scene::kLevels &&
-                   uint64_t(std::lround(State::Scene::kShares[scene.levels] * 100.0f)) >= floor)
-                scene.levels++;
+            const scene_share::Steps steps = scene_share::Plan(floor, uint32_t(std::min<uint64_t>(ceiling, 100)));
+            scene.levels = steps.levels;
+            scene.top = steps.top;
         }
-        Draw(0);
+        Draw(scene.top);
         if (fixed)
         {
-            uint32_t level = State::Scene::kLevels - 1;
-            while (level && State::Scene::kShares[level] * 100.0f < float(fixed)) level--;
+            const uint32_t level = scene_share::LevelFor(fixed);
             scene.fixed = level;
+            scene.top = 0;
             scene.levels = std::max(scene.levels, level + 1);
             scene.turn = turn;
             scene.stepping = false;
             Draw(level);
         }
+        const uint32_t last = scene.levels - 1;
         LOGI("renderer: the %ux%u scene is drawn smaller while the graphics chip is late, down to %ux%u%s;"
              " MW2_SCENE_DYNAMIC=0 keeps its size",
-             scene.width, scene.height,
-             uint32_t(std::lround(float(scene.width) * State::Scene::kShares[scene.levels - 1] / 2.0f)) * 2,
-             uint32_t(std::lround(float(scene.height) * State::Scene::kShares[scene.levels - 1] / 2.0f)) * 2,
+             scene.width, scene.height, scene_share::Part(scene.width, last), scene_share::Part(scene.height, last),
              scene.stepping ? "" : " (MW2_SCENE_SHARE says when instead)");
+        if (scene.level)
+            LOGI("renderer: the scene starts at %u%% of its width, %ux%u, and %s (%s)",
+                 scene_share::Percent(scene.level), scene.drawnWidth, scene.drawnHeight,
+                 scene.stepping ? "is drawn at most at that" : "is drawn at that share",
+                 scene.stepping ? "MW2_SCENE_CEILING" : "MW2_SCENE_SHARE");
         return true;
     }
 
@@ -170,7 +180,7 @@ namespace vk::renderer::detail
             return;
         }
         scene.framesAt[scene.level]++;
-        report::Scene(uint32_t(std::lround(State::Scene::kShares[scene.level] * 100.0f)));
+        report::Scene(scene_share::Percent(scene.level));
         if (!scene.stepping)
         {
             if (scene.turn && ++scene.frames >= scene.turn)
@@ -219,7 +229,7 @@ namespace vk::renderer::detail
         // Below the usual shares only while the chip is half a frame and
         // more behind.
         const uint32_t last = atFull > 1.5 * given ? scene.levels - 1
-                                                   : std::min(scene.levels, State::Scene::kUsualLevels) - 1;
+                                                   : std::min(scene.levels, scene_share::kUsualLevels) - 1;
         if ((taken > 0.97 * given || atFull > 0.90 * given) && chipFull && scene.level < last)
         {
             // The sun's shadows before the scene's pixels, where they are the
@@ -237,7 +247,8 @@ namespace vk::renderer::detail
             scene.calm = 0;
             return;
         }
-        if (!scene.level) return;
+        // Nothing above the step the run starts at.
+        if (scene.level <= scene.top) return;
         // The step above, were everything the frame takes its pixels: at
         // most half of it is (the rest is vertices and the frame's own
         // passes), so this is on the careful side. Measured against the
@@ -263,11 +274,14 @@ namespace vk::renderer::detail
         adaptive::Scene now;
         // A fixed share (MW2_SCENE_SHARE) follows nothing.
         now.dynamic = scene.on && scene.stepping;
-        now.level = scene.level;
+        // The steps are counted from where the run starts: a scene that
+        // starts at its ceiling is whole as far as the rate's rule goes
+        // (it is never drawn larger), and its floor is the last step.
+        now.level = scene.level - scene.top;
         // The usual shares' last is the floor the run's rate is held from
         // (adaptive.cpp); the ones below it are past that.
-        now.levels = std::min(scene.levels, std::max(State::Scene::kUsualLevels, scene.level + 1));
-        now.percent = scene.on ? uint32_t(std::lround(State::Scene::kShares[scene.level] * 100.0f)) : 100;
+        now.levels = std::min(scene.levels, std::max(scene_share::kUsualLevels, scene.level + 1)) - scene.top;
+        now.percent = scene.on ? scene_share::Percent(scene.level) : 100;
         return now;
     }
 
@@ -279,9 +293,9 @@ namespace vk::renderer::detail
         if (!scene.on || !frames) return;
         char line[State::Scene::kLevels * 32];
         int length = 0;
-        for (uint32_t level = 0; level < scene.levels; level++)
+        for (uint32_t level = scene.top; level < scene.levels; level++)
             length += std::snprintf(line + length, sizeof line - size_t(length), "%s%.0f%% of its width in %.1f%%",
-                                    level ? ", " : "", double(State::Scene::kShares[level]) * 100.0,
+                                    level > scene.top ? ", " : "", double(scene_share::kShares[level]) * 100.0,
                                     100.0 * double(scene.framesAt[level]) / double(frames));
         LOGI("renderer: the %ux%u scene was drawn at %s of the world's %llu frames", scene.width, scene.height,
              line, (unsigned long long)frames);
@@ -309,19 +323,16 @@ namespace vk::renderer::detail
     {
         const float across = float(from.drawnWidth) / float(g.scene.width);
         const float down = float(from.drawnHeight) / float(g.scene.height);
-        // A rectangle that reaches the scene's edge stops a pixel short of
-        // the part's: the filter reads a pixel past where it is told to, and
-        // what lies past the part is an older frame's.
-        const auto end = [](uint32_t titles, uint32_t scenes, uint32_t drawn, float share) {
-            return titles >= scenes ? int32_t(drawn) - 1 : int32_t(std::ceil(float(titles) * share));
-        };
+        // Which of the part is stretched over the rectangle: the share of its
+        // columns and of its rows (scene_share::PartSpan).
+        const scene_share::Span x = scene_share::PartSpan(uint32_t(at.x), width, g.scene.width, from.drawnWidth, across,
+                                                          scene_share::kTileColumns);
+        const scene_share::Span y = scene_share::PartSpan(uint32_t(at.y), height, g.scene.height, from.drawnHeight, down,
+                                                          scene_share::kTileRows);
         VkImageBlit blit{};
         blit.srcSubresource = { aspect, 0, 0, 1 };
-        blit.srcOffsets[0] = { int32_t(std::floor(float(at.x) * across)), int32_t(std::floor(float(at.y) * down)), 0 };
-        blit.srcOffsets[1] = { end(uint32_t(at.x) + width, g.scene.width, from.drawnWidth, across),
-                               end(uint32_t(at.y) + height, g.scene.height, from.drawnHeight, down), 1 };
-        blit.srcOffsets[1].x = std::max(blit.srcOffsets[1].x, blit.srcOffsets[0].x + 1);
-        blit.srcOffsets[1].y = std::max(blit.srcOffsets[1].y, blit.srcOffsets[0].y + 1);
+        blit.srcOffsets[0] = { x.from, y.from, 0 };
+        blit.srcOffsets[1] = { x.to, y.to, 1 };
         blit.dstSubresource = blit.srcSubresource;
         blit.dstOffsets[0] = { into.x, into.y, 0 };
         blit.dstOffsets[1] = { into.x + int32_t(width), into.y + int32_t(height), 1 };

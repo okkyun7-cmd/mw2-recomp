@@ -66,7 +66,7 @@ namespace
         std::FILE* file = nullptr;
         void Line(const char* format, ...) __attribute__((format(printf, 2, 3)))
         {
-            char text[768];
+            char text[1280];
             va_list arguments;
             va_start(arguments, format);
             std::vsnprintf(text, sizeof text, format, arguments);
@@ -87,6 +87,8 @@ namespace
         VkDevice device = VK_NULL_HANDLE;
         VkQueue queue = VK_NULL_HANDLE;
         uint32_t family = 0;
+        // The apiVersion the instance was made with (MakeInstance), as the device is made under it.
+        uint32_t instanceVersion = 0;
         VkPhysicalDeviceMemoryProperties memory{};
         std::string failure;
         // A textured draw of the frame came out wrong (Draw), and whether the variants are being drawn (DrawVariants).
@@ -103,7 +105,7 @@ namespace
 
         bool Fail(const char* format, ...) __attribute__((format(printf, 2, 3)))
         {
-            char text[512];
+            char text[1024];
             va_list arguments;
             va_start(arguments, format);
             std::vsnprintf(text, sizeof text, format, arguments);
@@ -129,16 +131,18 @@ namespace
     }
 
     // The instance the presenter makes (presenter.cpp, CreateInstance): the
-    // surface extensions named, the highest version the driver admits to.
+    // surface extensions named, and the version it asks for (device_commands.h:
+    // 1.3 whatever the loader answers, which Android 10's says is 1.1).
     bool MakeInstance(Test& t)
     {
         VkApplicationInfo app{ VK_STRUCTURE_TYPE_APPLICATION_INFO };
         app.pApplicationName = "mw2recomp";
-        app.apiVersion = VK_API_VERSION_1_0;
-        uint32_t available = 0;
-        if (vkEnumerateInstanceVersion && vkEnumerateInstanceVersion(&available) == VK_SUCCESS)
-            app.apiVersion = available >= VK_API_VERSION_1_3 ? VK_API_VERSION_1_3
-                           : available >= VK_API_VERSION_1_1 ? VK_API_VERSION_1_1 : VK_API_VERSION_1_0;
+        uint32_t enumerated = 0;
+        if (vkEnumerateInstanceVersion && vkEnumerateInstanceVersion(&enumerated) != VK_SUCCESS) enumerated = 0;
+        app.apiVersion = vk::device_commands::AskedInstanceVersion(enumerated);
+        t.report.Line("instance=%u.%u asked, %u.%u from the loader", vk::device_commands::Major(app.apiVersion),
+                      vk::device_commands::Minor(app.apiVersion), vk::device_commands::Major(enumerated),
+                      vk::device_commands::Minor(enumerated));
         std::vector<const char*> extensions;
         for (const char* name : { VK_KHR_SURFACE_EXTENSION_NAME, "VK_KHR_android_surface" })
         {
@@ -154,7 +158,15 @@ namespace
         info.pApplicationInfo = &app;
         info.enabledExtensionCount = uint32_t(extensions.size());
         info.ppEnabledExtensionNames = extensions.data();
-        if (!t.Ok(vkCreateInstance(&info, nullptr, &t.instance), "vkCreateInstance")) return false;
+        VkResult made = vkCreateInstance(&info, nullptr, &t.instance);
+        if (made == VK_ERROR_INCOMPATIBLE_DRIVER &&
+            vk::device_commands::RetryInstanceVersion(app.apiVersion, enumerated) < app.apiVersion)
+        {
+            app.apiVersion = vk::device_commands::RetryInstanceVersion(app.apiVersion, enumerated);
+            made = vkCreateInstance(&info, nullptr, &t.instance);
+        }
+        if (!t.Ok(made, "vkCreateInstance")) return false;
+        t.instanceVersion = app.apiVersion;
         vk::loader::LoadInstance(t.instance);
         return true;
     }
@@ -279,6 +291,14 @@ namespace
         return module;
     }
 
+    // vkGetDeviceProcAddr on `device`, as device_commands.h asks it.
+    auto DeviceLookup(VkDevice device)
+    {
+        return [device](const char* name) {
+            return reinterpret_cast<vk::device_commands::Function>(vkGetDeviceProcAddr(device, name));
+        };
+    }
+
     uint32_t Bits(float value)
     {
         uint32_t bits;
@@ -286,8 +306,8 @@ namespace
         return bits;
     }
 
-    // The commands that set what the renderer's pipelines leave dynamic (renderer.cpp, `dispatch`): the
-    // extension's names, or Vulkan 1.3's own where a driver exports only those.
+    // The commands that set what the renderer's pipelines leave dynamic (renderer.cpp, `dispatch`), by the
+    // names the device was made for: the extension's, or Vulkan 1.3's own (device_commands.h).
     struct StateCommands
     {
         PFN_vkCmdSetCullModeEXT cullMode = nullptr;
@@ -300,17 +320,15 @@ namespace
 
         void Load(VkDevice device)
         {
-            const auto command = [device](const char* name, const char* core) {
-                const PFN_vkVoidFunction found = vkGetDeviceProcAddr(device, name);
-                return found ? found : vkGetDeviceProcAddr(device, core);
-            };
-            cullMode = PFN_vkCmdSetCullModeEXT(command("vkCmdSetCullModeEXT", "vkCmdSetCullMode"));
-            frontFace = PFN_vkCmdSetFrontFaceEXT(command("vkCmdSetFrontFaceEXT", "vkCmdSetFrontFace"));
-            depthTest = PFN_vkCmdSetDepthTestEnableEXT(command("vkCmdSetDepthTestEnableEXT", "vkCmdSetDepthTestEnable"));
-            depthWrite = PFN_vkCmdSetDepthWriteEnableEXT(command("vkCmdSetDepthWriteEnableEXT", "vkCmdSetDepthWriteEnable"));
-            depthCompare = PFN_vkCmdSetDepthCompareOpEXT(command("vkCmdSetDepthCompareOpEXT", "vkCmdSetDepthCompareOp"));
-            stencilTest = PFN_vkCmdSetStencilTestEnableEXT(command("vkCmdSetStencilTestEnableEXT", "vkCmdSetStencilTestEnable"));
-            stencilOp = PFN_vkCmdSetStencilOpEXT(command("vkCmdSetStencilOpEXT", "vkCmdSetStencilOp"));
+            namespace dc = vk::device_commands;
+            const dc::Resolved found = dc::Resolve(DeviceLookup(device), vk::pipeline::CommandRoute());
+            cullMode = PFN_vkCmdSetCullModeEXT(found.address[dc::kSetCullMode]);
+            frontFace = PFN_vkCmdSetFrontFaceEXT(found.address[dc::kSetFrontFace]);
+            depthTest = PFN_vkCmdSetDepthTestEnableEXT(found.address[dc::kSetDepthTestEnable]);
+            depthWrite = PFN_vkCmdSetDepthWriteEnableEXT(found.address[dc::kSetDepthWriteEnable]);
+            depthCompare = PFN_vkCmdSetDepthCompareOpEXT(found.address[dc::kSetDepthCompareOp]);
+            stencilTest = PFN_vkCmdSetStencilTestEnableEXT(found.address[dc::kSetStencilTestEnable]);
+            stencilOp = PFN_vkCmdSetStencilOpEXT(found.address[dc::kSetStencilOp]);
         }
         bool Loaded() const
         {
@@ -1153,7 +1171,7 @@ std::string android::driver::SelfTest(const char* reportPath, ANativeWindow* win
         void* queue = nullptr;
         if (!vk::pipeline::DeviceHasExtension(t.physical, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
             ok = t.Fail("the driver has no swapchain: it cannot present to the screen");
-        else if (!vk::pipeline::CreateDevice(t.physical, t.family, extensions, 1, &device, &queue))
+        else if (!vk::pipeline::CreateDevice(t.physical, t.family, t.instanceVersion, extensions, 1, &device, &queue))
         {
             const char* lacks = vk::pipeline::Refusal();
             ok = *lacks ? t.Fail("this graphics chip or its driver lacks %s, which the renderer needs", lacks)
@@ -1164,6 +1182,12 @@ std::string android::driver::SelfTest(const char* reportPath, ANativeWindow* win
             t.device = static_cast<VkDevice>(device);
             t.queue = static_cast<VkQueue>(queue);
             t.report.Line("summary=%s", vk::pipeline::DeviceSummary().c_str());
+            // What the renderer asks the device for before it starts, asked the same way of the same list
+            // (vk::device_commands::Refusal, renderer.cpp): a device it would refuse is not one that passes.
+            const std::string refusal = vk::device_commands::Refusal(
+                DeviceLookup(t.device), vk::pipeline::CommandRoute(), vk::pipeline::LegacyMode());
+            t.report.Line("commands=%s", refusal.empty() ? "ok" : refusal.c_str());
+            if (!refusal.empty()) ok = t.Fail("%s", refusal.c_str());
         }
     }
     if (ok) ok = Draw(t, kBase);
