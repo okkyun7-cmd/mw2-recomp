@@ -40,6 +40,7 @@ void vk::renderer::StoodForPipelines(uint64_t& microseconds, uint64_t& times) { 
 #include "display_table.h"
 #include "gpu_time.h"
 #include "texture_cache.h"
+#include "known_pipelines.h"
 #include "sharpen.h"
 #include "../memory_watch.h"
 #include "../../guest_memory.h"
@@ -308,7 +309,8 @@ bool vk::renderer::Initialise()
             {
                 const char* const known = env::Text("MW2_KNOWN_PIPELINES");
                 g.knownPipelines = AsyncPipelines() && (known ? env::Flag("MW2_KNOWN_PIPELINES")
-                                                              : properties.vendorID == kArm && SmallMali());
+                                                              : vk::known::OnByDefault(properties.vendorID == kArm, SmallMali(),
+                                                                                       vk::known::ThisTitle()));
             }
             g.paramGen = !env::Flag("MW2_NO_PARAM_GEN");
             if (!g.paramGen)

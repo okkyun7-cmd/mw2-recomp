@@ -74,8 +74,14 @@ namespace vk::known
         uint32_t colourFormat, depthFormat, topology, blendControl, colourMask, samples;
     };
 
+    // The titles the app carries a list for.
+    enum class Title { None, BlackOps, BlackOpsMultiplayer, CallOfDuty4, CallOfDuty4Multiplayer, ModernWarfare3Multiplayer };
+
     // This build's title's list: empty where it has none (known_pipelines.cpp).
     std::span<const Pipeline> List();
+
+    // The title this build's list is of (None: it has none; known_pipelines.cpp).
+    Title ThisTitle();
 
     // What a name says of the program whose microcode hashes to `program`, as
     // the draws name the programs they are made with (ShaderFor): the
@@ -169,4 +175,14 @@ namespace vk::known
     // name for, which nothing else would compile before the draw that waits
     // for each of them.
     constexpr bool ToWorkers(bool listDecides, bool named) { return !listDecides || !named; }
+
+    // Whether a title's list is used where MW2_KNOWN_PIPELINES is unset: what a list pays and costs is a title's, so the title decides as well as the device.
+    // Every list the app carries is on by default; Black Ops' multiplayer, whose list a single first-gate run suspected of costing frame rate, was measured
+    // again against itself with the list off (CHANGELOG.md has the figures) and keeps it. A title whose list did not pay would be false here, and
+    // `MW2_KNOWN_PIPELINES=1` would still try it.
+    constexpr bool TitleDefault(Title title) { return title != Title::None; }
+
+    // The rule renderer.cpp applies where the switch is unset: a list is in use on a Mali of one or two shader cores (the class the lists were made and
+    // measured on) and in a title whose list pays there.
+    constexpr bool OnByDefault(bool arm, bool smallMali, Title title) { return arm && smallMali && TitleDefault(title); }
 }

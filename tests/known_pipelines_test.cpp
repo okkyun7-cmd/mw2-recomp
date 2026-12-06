@@ -259,6 +259,28 @@ int main()
     CheckList("Modern Warfare 3's multiplayer",
               { kModernWarfare3Multiplayer, std::size(kModernWarfare3Multiplayer) - 1 });
 
+    // Where MW2_KNOWN_PIPELINES is unset (renderer.cpp): a list is used on a Mali of one or two shader cores and nowhere else, in every title the app has a
+    // list for, Black Ops' multiplayer included (the K56's six runs of c3gate2: CHANGELOG.md); a build with no list never uses one.
+    {
+        using vk::known::OnByDefault;
+        using vk::known::Title;
+        using vk::known::TitleDefault;
+        const Title withList[] = { Title::BlackOps, Title::BlackOpsMultiplayer, Title::CallOfDuty4, Title::CallOfDuty4Multiplayer,
+                                   Title::ModernWarfare3Multiplayer };
+        for (const Title title : withList)
+        {
+            Check(TitleDefault(title), "a title the app has a list for: its list is on by default");
+            for (const bool arm : { false, true })
+                for (const bool smallMali : { false, true })
+                    Check(OnByDefault(arm, smallMali, title) == (arm && smallMali),
+                          "a title with a list: used by default on a small Mali and nowhere else");
+        }
+        for (const bool arm : { false, true })
+            for (const bool smallMali : { false, true })
+                Check(!OnByDefault(arm, smallMali, Title::None), "a build with no list never uses one by default");
+        Check(TitleDefault(Title::BlackOpsMultiplayer), "Black Ops' multiplayer: the list is on by default");
+    }
+
     if (g_failures) return 1;
     std::printf("known pipelines: %zu of Black Ops, %zu of its multiplayer, %zu of Call of Duty 4's multiplayer,"
                 " %zu of its campaign, %zu of Modern Warfare 3's multiplayer\n",

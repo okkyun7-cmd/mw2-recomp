@@ -27,3 +27,21 @@ namespace
 }
 
 std::span<const vk::known::Pipeline> vk::known::List() { return { kList, std::size(kList) - 1 }; }
+
+vk::known::Title vk::known::ThisTitle()
+{
+#if defined(BO1_TITLE) && defined(BO1_TITLE_MP)
+    return Title::BlackOpsMultiplayer;
+#elif defined(BO1_TITLE)
+    return Title::BlackOps;
+#elif defined(COD4_TITLE) && defined(COD4_TITLE_MP)
+    return Title::CallOfDuty4Multiplayer;
+#elif defined(COD4_TITLE)
+    return Title::CallOfDuty4;
+#elif defined(MW3_TITLE) && defined(MW3_TITLE_MP) && !defined(AW_TITLE) && !defined(BO3_TITLE) && \
+    !defined(GHOSTS_TITLE) && !defined(WAW_TITLE)
+    return Title::ModernWarfare3Multiplayer;
+#else
+    return Title::None;
+#endif
+}
