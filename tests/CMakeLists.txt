@@ -205,6 +205,19 @@ add_executable(parallel-pipelines-test
 target_include_directories(parallel-pipelines-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
 add_test(NAME parallel-pipelines COMMAND parallel-pipelines-test)
 
+# ---- which names a device's dynamic rendering commands are asked for by -------
+# The renderer and the driver self-test ask one list the same way
+# (runtime/gpu/vulkan/device_commands.h): the extension's names where the device
+# was made with it, Vulkan 1.3's own where it works at 1.3, which needs an
+# instance made for 1.3 (Discord C0322: Turnip 1.3 on Android 10, whose loader
+# says 1.1; the test passed the driver and the renderer refused it).
+add_executable(device-commands-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/device_commands_test.cpp")
+target_include_directories(device-commands-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+target_compile_definitions(device-commands-test PRIVATE
+    MW2_VULKAN_SOURCES="${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME device-commands COMMAND device-commands-test)
+
 # ---- what a ring batch that has run for seconds is ----------------------------
 # The hang monitor's rule (runtime/gpu/batch_watch.h): a batch that took its
 # seconds standing still for a level's pipelines is not a hang, whatever stage

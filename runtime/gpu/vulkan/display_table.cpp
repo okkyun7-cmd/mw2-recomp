@@ -373,13 +373,10 @@ namespace
     {
         if (g.drawTried) return g.drawPipeline != VK_NULL_HANDLE;
         g.drawTried = true;
-        g.beginRendering = PFN_vkCmdBeginRenderingKHR(vkGetDeviceProcAddr(g.device, "vkCmdBeginRenderingKHR"));
-        g.endRendering = PFN_vkCmdEndRenderingKHR(vkGetDeviceProcAddr(g.device, "vkCmdEndRenderingKHR"));
-        if (!g.beginRendering || !g.endRendering)
-        {
-            g.beginRendering = PFN_vkCmdBeginRenderingKHR(vkGetDeviceProcAddr(g.device, "vkCmdBeginRendering"));
-            g.endRendering = PFN_vkCmdEndRenderingKHR(vkGetDeviceProcAddr(g.device, "vkCmdEndRendering"));
-        }
+        g.beginRendering = PFN_vkCmdBeginRenderingKHR(
+            vk::pipeline::DeviceCommand(g.device, vk::device_commands::kBeginRendering));
+        g.endRendering = PFN_vkCmdEndRenderingKHR(
+            vk::pipeline::DeviceCommand(g.device, vk::device_commands::kEndRendering));
         if (!g.beginRendering || !g.endRendering) return false;
 
         VkDescriptorSetLayoutBinding bindings[2]{};
