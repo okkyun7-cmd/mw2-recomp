@@ -431,5 +431,8 @@ void vk::renderer::PrepareShader(bool pixel, const uint32_t* code, size_t words)
 #else
 
 void vk::renderer::PrepareShader(bool, const uint32_t*, size_t) {}
+bool vk::renderer::LoadedShader(bool, const uint32_t*, size_t) { return false; }
+bool vk::renderer::LoadsWanted(bool) { return false; }
+bool vk::renderer::LoadsDecided() { return true; }
 
 #endif  // MW2_HAVE_VULKAN

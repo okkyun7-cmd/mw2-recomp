@@ -341,6 +341,11 @@ namespace vk::renderer::detail
         // are not shaded. Off unless MW2_UNTESTED_PROGRAMS=1, a Mali
         // included (renderer.cpp).
         bool untestedPrograms = false;
+        // The pipelines the title's levels are known to be drawn with
+        // (known_pipelines.h) are compiled as its loader hands over their
+        // programs. On by default on the class of device the lists were
+        // made on (renderer.cpp); MW2_KNOWN_PIPELINES=0|1 says.
+        bool knownPipelines = false;
         // A draw that writes no colour stays in the open instance where its
         // depth surface is that instance's (renderer_draw.cpp), by the key
         // of the colour surface open. A Mali's default;
@@ -1542,6 +1547,13 @@ namespace vk::renderer::detail
     void SetCutsceneActive(bool active);
     void StartWarmupScheduler();
     void StopWarmupScheduler();
+    // The list of known pipelines (known_pipelines.h): whether this run uses
+    // it, once the device is known, and the programs handed over before
+    // then; nothing more asked of the warm-up, before its threads stop; and
+    // what the run made of the list, for the log.
+    void StartKnown();
+    void StopKnown();
+    void ReportKnown();
     // Called by renderer_frame after each vkQueueSubmit so the warmup worker
     // can throttle pipeline compilation during active rendering.
     void NoteRenderSubmit();

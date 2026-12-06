@@ -48,6 +48,9 @@ void vk::renderer::StoodForPipelines(uint64_t& microseconds, uint64_t& times) { 
 #include "../../log.h"
 #include "../../report.h"
 #include "../../render_size.h"
+#ifdef MW2_ANDROID
+#include "../../android/android.h"
+#endif
 
 #include <algorithm>
 
@@ -63,6 +66,22 @@ namespace
         bool checked = false, current = true;
         std::string gameFolder, why, device;
     } g_compiled;
+}
+
+namespace
+{
+    // A Mali of one or two shader cores by the kernel's count: the class of
+    // device the lists of known pipelines were made and measured on (the
+    // K56, known_pipelines.h).
+    bool SmallMali()
+    {
+#ifdef MW2_ANDROID
+        const uint32_t cores = android::perf::MaliCores();
+        return cores == 1 || cores == 2;
+#else
+        return false;
+#endif
+    }
 }
 
 void vk::renderer::CheckCompiledShaders(const std::string& gameFolder)
@@ -278,6 +297,19 @@ bool vk::renderer::Initialise()
             if (g.untestedPrograms)
                 LOGI("renderer: a draw with the alpha test off uses its pixel program built without the test"
                      " (MW2_UNTESTED_PROGRAMS)");
+            // The pipelines the title's levels are known to be drawn with are
+            // compiled as its loader hands over their programs
+            // (known_pipelines.h, State::knownPipelines). Unset: on the
+            // class of device the lists were made and measured on, where a
+            // first visit compiles its pipelines one at a time for a tenth
+            // to a third of a second each; every other device compiles each
+            // at its first draw, as before. MW2_KNOWN_PIPELINES=1 or 0 says
+            // otherwise, and StartKnown has the rest of what a list needs.
+            {
+                const char* const known = env::Text("MW2_KNOWN_PIPELINES");
+                g.knownPipelines = AsyncPipelines() && (known ? env::Flag("MW2_KNOWN_PIPELINES")
+                                                              : properties.vendorID == kArm && SmallMali());
+            }
             const char* const stays = env::Text("MW2_DEPTH_ONLY_STAYS");
             g.depthOnlyStays = stays ? env::Flag("MW2_DEPTH_ONLY_STAYS") : properties.vendorID == kArm;
             if (g.depthOnlyStays)
@@ -702,6 +734,7 @@ bool vk::renderer::Initialise()
     vk::pipeline::LogDeviceSummary();
     StartPreparing();
     PrewarmFromCache();
+    StartKnown();
     // A lost device ends the run, the way closing the window does.
     vk::pipeline::OnDeviceLost(crash::RequestExit);
     vk::record::Start(MakeGatheredDraws);
@@ -717,7 +750,9 @@ void vk::renderer::Shutdown()
     // last frames are still on the GPU, and they use it -- and the last
     // commands may still be with the recorder thread.
     vk::record::Stop();
+    StopKnown();
     StopWarmupScheduler();
+    ReportKnown();
     vkDeviceWaitIdle(g.device);
     vk::gpu_time::Stop();
     StopPassTimes();

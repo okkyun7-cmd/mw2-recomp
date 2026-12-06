@@ -250,6 +250,16 @@ add_executable(busy-waits-test
 target_include_directories(busy-waits-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME busy-waits COMMAND busy-waits-test)
 
+# ---- the pipelines a level is known to be drawn with -------------------------
+# How a program the title has just loaded is told to be one the app's list
+# names (runtime/gpu/vulkan/known_pipelines.h), under every name a draw asks
+# for it by and under none a list does not hold, and that the lists the app
+# is built with are well formed.
+add_executable(known-pipelines-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/known_pipelines_test.cpp")
+target_include_directories(known-pipelines-test PRIVATE "${MW2_RUNTIME}/gpu/vulkan")
+add_test(NAME known-pipelines COMMAND known-pipelines-test)
+
 # ---- how much the sound sink holds beyond what the device takes at once ------
 # The mixer's lateness and the device's silences (runtime/audio_cushion.h): a
 # story movie's sound over a level loading, on two fast cores (aw-recomp#22).

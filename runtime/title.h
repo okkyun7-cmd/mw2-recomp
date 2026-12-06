@@ -1521,6 +1521,18 @@
 #define T_D3D_Present          82145CC8
 // MW2's sub_820B9800, matched once with its size (180 bytes).
 #define T_D3D_ArenaWait        82135BA8
+// The two routines every shader the title loads goes through
+// (shader_preload.cpp), which Modern Warfare 3's campaign has the same:
+// sub_82132B28 is its sub_820984F0 instruction for instruction (a leaf of
+// fourteen: the 40-byte resource header cleared, the program stored at +24),
+// and sub_82141E68 its sub_820A4468 (393 instructions, the same but for what
+// the linker fills). Handed over for the pipelines the app has a list of
+// (T_SHADERS_KNOWN, gpu/vulkan/known_pipelines.h), not compiled one and all:
+// where no list is in use nothing is done with them, as before this title
+// had the hooks.
+#define T_D3D_InitPixelShader  82132B28
+#define T_D3D_PatchVertexFetches 82141E68
+#define T_SHADERS_KNOWN        1
 // The device structure, from the flip packet writer (sub_82145790), which
 // reads 10900, the present interval, 12028, 10900 and 10941.
 #define T_DEV_PresentInterval  13808u
@@ -1667,6 +1679,18 @@
 // (device, position, sequence): Black Ops III's, matched once with its size
 // (152 bytes); the first load is [device+10896].
 #define T_D3D_ArenaWait        824A5938
+// The two routines every shader the title loads goes through
+// (shader_preload.cpp), as the multiplayer's above: Modern Warfare 3's
+// campaign's sub_820984F0 (a leaf of fourteen instructions, the same) and
+// sub_820A4468 (393, the same but for what the linker fills). The title's
+// loader jumps to the first from its own sub_82594EA8 (a record's object and
+// program) and D3D's CreatePixelShader calls it; the second is called by
+// Bind (sub_824B3C20, which the title's sub_825950A0 calls for each of a
+// pass's seventeen vertex shaders as it loads the pass) and by D3D's two
+// binds at a draw.
+#define T_D3D_InitPixelShader  824A2BC0
+#define T_D3D_PatchVertexFetches 824B25D8
+#define T_SHADERS_KNOWN        1
 // The device structure, from the flip packet writer (sub_824B4B30), which
 // reads 10900, the present interval, 12028, 10900 and 10941.
 #define T_DEV_PresentInterval  13808u
@@ -1819,6 +1843,21 @@
 #define T_R_VideoSizes         8216CCD0
 #define T_D3D_Present          820B08D0   // the one caller of VdSwap
 #define T_D3D_ArenaWait        820A99C0
+// The routines every shader the title loads goes through (shader_preload.cpp).
+// An earlier D3D than the later titles': sub_820B1BD8 is their
+// T_D3D_PatchVertexFetches by its four large immediates (22413312, 3145728,
+// -1077542912, -1077936128: the only function of the executable with them),
+// 388 instructions for 393, with the same arguments (the shader in r3, where
+// its microcode is in r4) and the same header at +872 of the shader. A pixel
+// shader's object is made where the title's loader reads one out of a zone:
+// sub_822A8130 has D3D's lines in it (the leaf sub_8216DB58 with the same
+// lines is called from nowhere in this executable), on the record its
+// loader keeps at 82475134 -- the object at +4, its program at +8, and none
+// made where the half word at +14, the program's size, is nought.
+#define T_D3D_PatchVertexFetches 820B1BD8
+#define T_DB_LoadPixelShader   822A8130
+#define T_DB_PixelShaderRecord 0x82475134u
+#define T_SHADERS_KNOWN        1
 
 #define T_DEV_PresentInterval  13580u
 #define T_DEV_ProgressBlock    10896u
@@ -2054,6 +2093,16 @@
 // present interval, 11844 (MW2: 11860), 10900, 10941.
 #define T_DEV_PresentInterval  13580u   // D3DRS_PRESENTINTERVAL (MW2: 13596)
 #define T_DEV_ProgressBlock    10896u   // the arena progress block, where MW2 has it
+// The routines every shader the title loads goes through (shader_preload.cpp),
+// as the multiplayer's block has them: sub_820A22F8 is its sub_820B1BD8
+// instruction for instruction (388 of them, but for what the linker fills
+// in), and sub_822B9BF0 its sub_822A8130 (46), the zone loader's routine
+// that makes a pixel shader's object, on the record its loader keeps at
+// 82587464 (the multiplayer's 82475134: the same load in the same place).
+#define T_D3D_PatchVertexFetches 820A22F8
+#define T_DB_LoadPixelShader   822B9BF0
+#define T_DB_PixelShaderRecord 0x82587464u
+#define T_SHADERS_KNOWN        1
 
 // the kernel's data imports: the image's own import records, found by their
 // (library, ordinal) words 0x000100AD, 0x00010059 and 0x00010193, each present once
@@ -2126,6 +2175,14 @@
 #define T_D3D_ArenaWait        820AB948   // 180 bytes in both
 #define T_D3D_InitPixelShader  820A8578
 #define T_D3D_PatchVertexFetches 820B4898 // 1572 bytes in both
+// A match's pipelines are built from the app's list as these two hand over
+// their programs (T_SHADERS_KNOWN, gpu/vulkan/known_pipelines.h), as Black
+// Ops' are, where the list is in use. Where it is not -- any device but the
+// class the list was made on, MW2_KNOWN_PIPELINES=0 -- every program goes
+// to the workers, as it did before this title had a list
+// (T_SHADERS_ELSE_PREPARED, shader_preload.cpp).
+#define T_SHADERS_KNOWN        1
+#define T_SHADERS_ELSE_PREPARED 1
 #define T_Image_FlushMove      823F7A30   // 592 bytes in both; the hook only wraps it
 #define T_Cbuf_AddText         82282908   // 276 bytes in both
 
