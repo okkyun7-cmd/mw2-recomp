@@ -11,6 +11,8 @@
 #include "dirty_disc.h"
 #include "../diagnostics.h"
 #include "../platform.h"
+#include "../busy_waits.h"
+#include "../spin_counts.h"
 
 #include <algorithm>
 #include <atomic>
@@ -186,7 +188,15 @@ PPC_FUNC(__imp__KeDelayExecutionThread)
         }
         else
         {
-            std::this_thread::yield();
+            // Sleep(0): the processor to whoever is ready for it. In a title
+            // whose Sleep(0) loops were read (T_SLEEP0_YIELDS;
+            // MW2_SLEEP0_YIELD says otherwise) it is the yield
+            // NtYieldExecution is, so a thread that keeps asking sleeps
+            // where the title's yields sleep at all (kernel::Yield), and is
+            // the plain yield it always was where they do not.
+            spins::Note(spins::kNoSleep);
+            if (waits::Sleep0Yields()) kernel::Yield();
+            else std::this_thread::yield();
         }
     }
     kernel::HoldWhileAway();

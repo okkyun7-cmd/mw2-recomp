@@ -24,4 +24,14 @@ namespace vk::bc
     // Returns true on success and updates outVulkanFormat to the uncompressed VkFormat.
     bool Decompress(const gpu::TextureData& src, uint32_t xenosFormat,
                     gpu::TextureData& dst, int& outVulkanFormat);
+
+    // Whole blocks are decoded a row of them at a time, sixteen bytes at
+    // once, where this build's processor has the instruction for it (ARM64;
+    // x86-64 with SSSE3): RowsAvailable says whether it has. The bytes are
+    // the ones a block at a time gives, which tests/bc_decoder_test.cpp holds
+    // the two to, so it is on wherever it is there; MW2_BC_ROWS=0 keeps to a
+    // block at a time. SetRows is the test's, which decodes everything both
+    // ways: it says which way from then on, whatever the environment says.
+    bool RowsAvailable();
+    void SetRows(bool on);
 }

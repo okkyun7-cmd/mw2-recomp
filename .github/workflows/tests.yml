@@ -77,3 +77,6 @@ jobs:
 
       - name: Test the executable report tool on executables it makes itself
         run: python3 -B tests/exe_report_test.py
+
+      - name: Test the tool that writes the lists of known pipelines, on logs it makes itself
+        run: python3 -B tests/known_pipelines_tool_test.py

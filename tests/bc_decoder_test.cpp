@@ -14,7 +14,9 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdio>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -231,8 +233,11 @@ namespace
     }
 
     constexpr uint32_t kFormats[] = {18, 51, 19, 52, 20, 53, 49, 59};
-    constexpr uint32_t kWidths[] = {4, 8, 6, 13};
-    constexpr uint32_t kHeights[] = {4, 8, 10, 7};
+    // The last is rows of sixteen whole blocks, which the decoder makes
+    // sixteen bytes at a time where the processor can (DecodeRows): 144
+    // blocks a seed, both forms of every block among them.
+    constexpr uint32_t kWidths[] = {4, 8, 6, 13, 64};
+    constexpr uint32_t kHeights[] = {4, 8, 10, 7, 36};
 
     gpu::TextureData SingleLevel(uint32_t format, uint32_t width, uint32_t height,
                                  const std::vector<uint8_t>& blocks)
@@ -606,6 +611,267 @@ void DecodingIntoTheSameObjectReusesTheBuffer()
     Check(matches, "a smaller decode into a reused buffer is still right: " + why);
 }
 
+// ---- a row of blocks at a time against a block at a time --------------------
+//
+// Where the processor has the instruction (vk::bc::RowsAvailable: an ARM64's,
+// an x86-64's with SSSE3) the decoder makes a row of whole blocks sixteen
+// bytes at a time: a block's values by multiplying where a block at a time
+// divides, its pixels looked up by tables. Every image below is decoded both
+// ways (vk::bc::SetRows) and the two outputs are held to each other byte for
+// byte, and one of them to the reference where the image is one the reference
+// reads. The sweeps go through every value of what the rows make differently:
+// every pair of ends an alpha block can have, under every index; every pair of
+// values each colour channel's ends can have, either way round, under every
+// index; every byte a row of colour indices can be, every twelve bits a row of
+// alpha indices can be, every byte of BC2's alpha.
+namespace
+{
+    bool DecodeWith(bool rows, const gpu::TextureData& source, uint32_t format, gpu::TextureData& decoded)
+    {
+        vk::bc::SetRows(rows);
+        int vulkanFormat = 0;
+        const bool ok = vk::bc::Decompress(source, format, decoded, vulkanFormat);
+        vk::bc::SetRows(true);
+        return ok;
+    }
+
+    void BothWaysAgree(const gpu::TextureData& source, uint32_t format, const std::string& what, bool reference)
+    {
+        gpu::TextureData rows, blocks;
+        const bool okRows = DecodeWith(true, source, format, rows);
+        const bool okBlocks = DecodeWith(false, source, format, blocks);
+        Check(okRows && okBlocks, what + " decodes both ways");
+        if (!okRows || !okBlocks) return;
+        const size_t size = rows.bytes.size() < blocks.bytes.size() ? rows.bytes.size() : blocks.bytes.size();
+        size_t at = 0;
+        while (at < size && rows.bytes[at] == blocks.bytes[at]) at++;
+        Check(rows.bytes.size() == blocks.bytes.size() && at == size,
+              what + ": " + std::to_string(rows.bytes.size()) + " bytes a row at a time, " +
+                  std::to_string(blocks.bytes.size()) + " a block at a time, the first that differs is byte " +
+                  std::to_string(at) +
+                  (at < size ? " (" + std::to_string(rows.bytes[at]) + " against " + std::to_string(blocks.bytes[at]) + ")"
+                             : std::string()));
+        if (!reference) return;
+        std::string why;
+        const bool matches = MatchesReference(rows, source.bytes, format, source.width, source.height, why);
+        Check(matches, what + ", a row at a time against the reference: " + why);
+    }
+
+    bool IsDxt1(uint32_t format) { return format == 18 || format == 51; }
+    bool IsDxt3(uint32_t format) { return format == 19 || format == 52; }
+    bool IsDxt5(uint32_t format) { return format == 20 || format == 53; }
+
+    // An alpha block: two ends and sixteen indices of three bits.
+    void AlphaBlock(uint8_t* block, uint32_t a0, uint32_t a1, uint64_t indices)
+    {
+        block[0] = uint8_t(a0);
+        block[1] = uint8_t(a1);
+        for (int i = 0; i < 6; i++) block[2 + i] = uint8_t(indices >> (8 * i));
+    }
+
+    // A colour block: two ends and sixteen indices of two bits.
+    void ColourBlock(uint8_t* block, uint16_t c0, uint16_t c1, uint32_t indices)
+    {
+        block[0] = uint8_t(c0);
+        block[1] = uint8_t(c0 >> 8);
+        block[2] = uint8_t(c1);
+        block[3] = uint8_t(c1 >> 8);
+        for (int i = 0; i < 4; i++) block[4 + i] = uint8_t(indices >> (8 * i));
+    }
+
+    uint16_t Rgb565(uint32_t r, uint32_t g, uint32_t b)
+    {
+        return uint16_t(((r & 31) << 11) | ((g & 63) << 5) | (b & 31));
+    }
+
+    // Sixteen indices of `bits` bits among which every value is, wherever `n`
+    // starts them (`step` odd).
+    uint64_t EveryIndex(uint32_t n, int bits, uint32_t step)
+    {
+        uint64_t indices = 0;
+        for (uint32_t i = 0; i < 16; i++)
+            indices |= uint64_t((i * step + n) & ((1u << bits) - 1)) << (bits * i);
+        return indices;
+    }
+
+    // Four fields of `bits` bits, each of which goes through every value it
+    // can hold while `n` goes through as many numbers in a row.
+    uint64_t EveryField(uint32_t n, int bits)
+    {
+        static const uint32_t kStep[4] = {1, 5, 9, 13}, kFrom[4] = {0, 77, 190, 251};
+        uint64_t fields = 0;
+        for (int field = 0; field < 4; field++)
+            fields |= uint64_t((n * kStep[field] + kFrom[field]) & ((1u << bits) - 1)) << (bits * field);
+        return fields;
+    }
+
+    // `count` blocks, each written by `fill(n, block)`, as an image 64 blocks
+    // wide, decoded both ways and against the reference.
+    void Sweep(uint32_t format, uint32_t count, const std::function<void(uint32_t, uint8_t*)>& fill,
+               const std::string& what)
+    {
+        const size_t blockBytes = CompressedBlockBytes(format);
+        const uint32_t blocksWide = 64, blocksHigh = (count + blocksWide - 1) / blocksWide;
+        std::vector<uint8_t> blocks(size_t(blocksWide) * blocksHigh * blockBytes, 0);
+        for (uint32_t n = 0; n < count; n++) fill(n, blocks.data() + size_t(n) * blockBytes);
+        BothWaysAgree(SingleLevel(format, blocksWide * 4, blocksHigh * 4, blocks), format,
+                      "format " + std::to_string(format) + ", " + what, true);
+    }
+
+    void EveryAlphaBlockBothWays()
+    {
+        for (uint32_t format : {59u, 49u, 20u, 53u})
+        {
+            // The block's eight values: every pair of ends, all eight indices
+            // in every block.
+            Sweep(format, 65536, [format](uint32_t n, uint8_t* block) {
+                AlphaBlock(block, n & 255, n >> 8, EveryIndex(n, 3, 3));
+                if (format == 49) AlphaBlock(block + 8, (n >> 8) ^ 0xA5, (n & 255) ^ 0x5A, EveryIndex(n + 3, 3, 5));
+                else if (format != 59)
+                    ColourBlock(block + 8, uint16_t(n * 40503u + 12345u), uint16_t(n * 25173u + 13849u),
+                                uint32_t(EveryIndex(n, 2, 1)));
+            }, "every pair of ends of an alpha block");
+            // Its indices: every twelve bits a row of them can be.
+            Sweep(format, 8192, [format](uint32_t n, uint8_t* block) {
+                AlphaBlock(block, (n * 37 + 11) & 255, (n * 101 + 200) & 255, EveryField(n, 12));
+                if (format == 49) AlphaBlock(block + 8, (n * 53 + 7) & 255, (n * 29 + 99) & 255, EveryField(n + 1711, 12));
+                else if (format != 59)
+                    ColourBlock(block + 8, uint16_t(n * 40503u + 12345u), uint16_t(n * 25173u + 13849u),
+                                uint32_t(EveryField(n, 8)));
+            }, "every twelve bits of an alpha block's indices");
+        }
+    }
+
+    void EveryColourBlockBothWays()
+    {
+        // Every pair of values the green ends can have with the other two
+        // channels going through theirs, then the red's, then the blue's:
+        // each pair both ways round, which is BC1's two forms, and a colour
+        // with itself, which is its form of three colours as well.
+        std::vector<std::pair<uint16_t, uint16_t>> ends;
+        const auto both = [&ends](uint16_t c0, uint16_t c1) {
+            ends.emplace_back(c0, c1);
+            ends.emplace_back(c1, c0);
+        };
+        for (uint32_t g0 = 0; g0 < 64; g0++)
+            for (uint32_t g1 = 0; g1 < 64; g1++)
+                both(Rgb565(g0 * 7 + g1, g0, g0 ^ g1), Rgb565(g1 * 5 + g0 * 3 + 1, g1, g0 + 2 * g1 + 7));
+        for (uint32_t r0 = 0; r0 < 32; r0++)
+            for (uint32_t r1 = 0; r1 < 32; r1++)
+                both(Rgb565(r0, r0 * 3 + r1 * 11, r1 ^ (r0 >> 1)), Rgb565(r1, r1 * 13 + r0 * 5 + 9, r0 + r1 + 3));
+        for (uint32_t b0 = 0; b0 < 32; b0++)
+            for (uint32_t b1 = 0; b1 < 32; b1++)
+                both(Rgb565(b0 * 3 + b1, b1 * 7 + b0 * 2 + 5, b0), Rgb565(b1 * 9 + b0 + 2, b0 * 5 + b1 * 3, b1));
+        for (uint32_t colour = 0; colour < 65536; colour += 251) ends.emplace_back(uint16_t(colour), uint16_t(colour));
+
+        for (uint32_t format : {18u, 51u, 19u, 52u, 20u, 53u})
+        {
+            const uint32_t colourAt = IsDxt1(format) ? 0 : 8;
+            Sweep(format, uint32_t(ends.size()), [&](uint32_t n, uint8_t* block) {
+                ColourBlock(block + colourAt, ends[n].first, ends[n].second, uint32_t(EveryIndex(n, 2, 1)));
+                if (IsDxt3(format))
+                    for (uint32_t j = 0; j < 8; j++) block[j] = uint8_t(n * 131 + j * 37);
+                else if (IsDxt5(format))
+                    AlphaBlock(block, (n * 37 + 11) & 255, (n * 101 + 200) & 255, EveryIndex(n, 3, 3));
+            }, "every pair of ends of each colour channel");
+            // Its indices: every byte a row of them can be; and every byte
+            // BC2's alpha can be, in each of its eight places.
+            Sweep(format, 1024, [&](uint32_t n, uint8_t* block) {
+                ColourBlock(block + colourAt, uint16_t(n * 40503u + 12345u), uint16_t(n * 25173u + 13849u),
+                            uint32_t(EveryField(n, 8)));
+                if (IsDxt3(format))
+                    for (uint32_t j = 0; j < 8; j++) block[j] = uint8_t(n * (2 * j + 1) + 29 * j);
+                else if (IsDxt5(format))
+                    AlphaBlock(block, (n * 37 + 11) & 255, (n * 101 + 200) & 255, EveryField(n, 12));
+            }, "every byte of a colour block's indices");
+        }
+    }
+
+    std::vector<uint8_t> RandomBytes(Rng& rng, size_t count)
+    {
+        std::vector<uint8_t> bytes(count);
+        for (uint8_t& byte : bytes) byte = rng.Byte();
+        return bytes;
+    }
+
+    // The shapes a texture comes in: last blocks that are not whole, an image
+    // narrower than a block, a row of blocks longer than the image is wide (a
+    // pitch) and one shorter, a cube's faces, a volume's slices, a chain of
+    // levels. A row of whole blocks begins and ends where a block at a time's
+    // whole blocks do in each.
+    void EveryShapeBothWays()
+    {
+        Rng rng(90210);
+        const uint32_t sizes[][2] = {{1, 1},  {2, 3},  {3, 9},   {4, 4},    {5, 5},    {7, 16},  {16, 7},
+                                     {9, 13}, {12, 12}, {20, 4}, {4, 20},   {128, 64}, {130, 66}, {255, 17}};
+        for (uint32_t format : kFormats)
+            for (const auto& size : sizes)
+            {
+                const size_t blockCount = size_t((size[0] + 3) / 4) * ((size[1] + 3) / 4);
+                BothWaysAgree(SingleLevel(format, size[0], size[1],
+                                          RandomBytes(rng, blockCount * CompressedBlockBytes(format))),
+                              format,
+                              "format " + std::to_string(format) + " " + std::to_string(size[0]) + "x" +
+                                  std::to_string(size[1]),
+                              true);
+            }
+
+        for (uint32_t format : kFormats)
+        {
+            const size_t blockBytes = CompressedBlockBytes(format);
+            const std::string name = "format " + std::to_string(format);
+
+            // 24x16 pixels are six blocks by four: rows of eight blocks, and
+            // rows of four.
+            for (uint32_t pitch : {8u, 4u})
+            {
+                gpu::TextureData source = SingleLevel(format, 24, 16, RandomBytes(rng, size_t(pitch) * 4 * blockBytes));
+                source.blocksWide = pitch;
+                source.levels[0].blocksWide = pitch;
+                BothWaysAgree(source, format, name + " 24x16 in rows of " + std::to_string(pitch) + " blocks", false);
+            }
+
+            // Real DXT5A blocks are eight bytes, not the sixteen the fixtures
+            // above lay every format but BC1 out in.
+            if (format == 59)
+            {
+                gpu::TextureData source = SingleLevel(format, 64, 32, RandomBytes(rng, size_t(16) * 8 * 8));
+                source.bytesPerBlock = 8;
+                BothWaysAgree(source, format, name + " 64x32 in blocks of eight bytes", false);
+            }
+
+            gpu::TextureData cube = SingleLevel(format, 16, 16, RandomBytes(rng, size_t(6) * 16 * blockBytes));
+            cube.layers = 6;
+            cube.levels[0].layers = 6;
+            BothWaysAgree(cube, format, name + " six faces of 16x16", false);
+
+            gpu::TextureData volume = SingleLevel(format, 16, 12, RandomBytes(rng, size_t(5) * 12 * blockBytes));
+            volume.volume = true;
+            volume.levels[0].depth = 5;
+            BothWaysAgree(volume, format, name + " five slices of 16x12", false);
+
+            gpu::TextureData chain;
+            chain.ok = true;
+            chain.width = 40;
+            chain.height = 24;
+            chain.blocksWide = 10;
+            chain.blocksHigh = 6;
+            chain.bytesPerBlock = uint32_t(blockBytes);
+            size_t at = 0;
+            for (uint32_t width = 40, height = 24;; width = width > 1 ? width / 2 : 1, height = height > 1 ? height / 2 : 1)
+            {
+                const uint32_t wide = (width + 3) / 4, high = (height + 3) / 4;
+                at = (at + 15) & ~size_t(15);
+                chain.levels.push_back({width, height, 1, wide, high, 1, at, size_t(wide) * high * blockBytes});
+                at += size_t(wide) * high * blockBytes;
+                if (width == 1 && height == 1) break;
+            }
+            chain.bytes = RandomBytes(rng, at);
+            BothWaysAgree(chain, format, name + " a chain of levels from 40x24", false);
+        }
+    }
+}
+
 int main()
 {
     RandomBlocksMatchTheReference();
@@ -618,7 +884,12 @@ int main()
     UnsupportedFormatsAreRefused();
     ZeroBlockSizeIsRefused();
     DecodingIntoTheSameObjectReusesTheBuffer();
+    EveryAlphaBlockBothWays();
+    EveryColourBlockBothWays();
+    EveryShapeBothWays();
 
-    std::printf("%d checks, %d failures\n", g_checks, g_failures);
+    std::printf("%d checks, %d failures; %s\n", g_checks, g_failures,
+                vk::bc::RowsAvailable() ? "a row of blocks at a time was held to a block at a time"
+                                        : "this processor has no rows of sixteen bytes: only a block at a time ran");
     return g_failures == 0 ? 0 : 1;
 }
