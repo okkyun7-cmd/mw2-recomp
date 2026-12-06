@@ -191,30 +191,34 @@ with, the cards of the second half were black triangles with their blades
 drawn in them for as long as the cut stayed in that run, one to six frames
 (the card's depth kept the ground behind it out, and the clear colour
 stayed); where it ended inside the depth prepass's cutouts, the palm crowns
-had black specks. Those are the black patches of a frame or a few that the
-K56 contest's judge found in The Bog in every build, the baseline's among
-them.
+had black specks. Those are the black patches of a frame or a few that a Mali
+showed on its cutouts, on grass, bushes, palm crowns and fences, in the runs
+below.
 
 So on a Mali no hardware draw is made without the depth and stencil tests
 sent since the draw before it (`MW2_STATE_AT_DRAWS`, `bind_state.h`): the
 recorder keeps what the command buffer was last sent, and a hardware draw
 that sends no tests of its own is sent the last ones again; draws without
 indices, which were the entries of one `vkCmdDrawMultiEXT`, are made a call
-each. On the K56 (6 December 2026), 240 recorded frames of The Bog replayed
-are the same 240 frames with the rule whatever the chunk (1 MB, 64 KB, 16 KB:
-`MW2_DEBUG_INDEX_CHUNK`) and with every seventh joined draw cut off
-(`MW2_DEBUG_CUT_RUNS=7`); without it 1 of them differs at 1 MB, 57 at 64 KB
-and 95 with the seventh draws cut off, each by black that the rule's frame
-does not have and none the other way round. In play, ten runs of 160 s with
-the frames `MW2_FLASH_BLACK` marked judged without knowing the run: without
-the rule 9 patches in 187 s in the renderer as released (`origin/android`
-bab28623) and 2 in 227 s in the contest's, with it none in 188 s and none in
-227 s; with 64 KB chunks 20 in 31 s without it and none in 113 s with it. The
-rule sends 88 hardware draws a frame the tests again in the released
-renderer and 17 in the contest's, six commands each; the frame rate with and
-without it is within the runs' spread (25.7 and 27.8 a second with, 25.9 and
-25.0 without, the phone at 68 to 75 C). Nothing changes on another vendor's
-chip.
+each. On the K56 (6 December 2026), 240 recorded frames of The Bog (127,137
+draws a pass) replayed are the same 240 frames with the rule whatever the
+chunk (1 MB, 64 KB: `MW2_DEBUG_INDEX_CHUNK`) and in a second run; without
+it 1 of them differs at 1 MB and 60 at 64 KB, each by black that the
+rule's frame does not have and none the other way round (of the 120 frames
+dumped at 64 KB, 30 differ, 15,128 black pixels in all, the largest patch
+2,714 pixels), and with the rule off the build signs the same 240 frames as
+the build before it. In play, four scenes of 86 to 116 s with the frames
+`MW2_FLASH_BLACK` marked and judged by eye, not blind: without the rule 2
+patches in Call of Duty 4's The Bog (86 s), 1 in Modern Warfare 3's bots
+(94 s), none in Call of Duty 4's bots (95 s) and 13 or more in Black Ops'
+bots (116 s); with it none in 112, 86, 101 and 112 s. The rule sends 77
+hardware draws a frame the tests again in The Bog's stream, six commands
+each; the frame rate with and without it is within the runs' spread (the
+phone at 58 to 87 C, the detector keeping frames: 17.9 a second with the rule
+and 17.6 without in The Bog, 18.9 and 20.0 in Call of Duty 4's bots, 15.4 and
+13.9 in Modern Warfare 3's, 7.8 and 7.2 in Black Ops'; the replay's
+consumer, 19.4 and 19.6 ms a frame with it and 19.5 without). Nothing
+changes on another vendor's chip.
 
 Primitives 1-6 map to Vulkan's point, line and triangle topologies, and 12 (line
 loop) to a line strip. 8 (rectangle list) becomes triangles `a b c a c d`, with
