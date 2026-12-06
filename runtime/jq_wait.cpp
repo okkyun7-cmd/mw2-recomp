@@ -22,22 +22,36 @@
 // `once` 0): a thread that helps with batches while it waits for some of
 // them is left as it is, and waits by the title's own yields (kernel::Yield).
 //
+// A game that is held (runtime/away.h: the screen off, the app in the background) holds its workers at the
+// first line of the pop, before the sleeping wait and before anything else. A worker that pops batches it
+// cannot finish -- one that waits for a counter, one whose function answers not done -- puts each back and
+// pops again with no system call between, so it never reaches the gate's other places (a wait, a sleep, a
+// yield, VdSwap): with the screen off Black Ops' two workers went round at 100% of a core each in its menu
+// and one of them in a level (AYN Thor, 6 December 2026), the batches waiting for what the held threads
+// would have done. The pop is the one place such a worker can be stopped, and the title holds none of its
+// locks there. In front, and kept for the others (a match with players in it), it goes straight on.
+// MW2_TRACE_JQ_HELD says, once a second, what a worker that goes on popping while the game is away pops
+// (the module, the counter it waits for) and how many of the gate's other places were called meanwhile.
+//
 // Off unless the device is of the class it was measured on or MW2_JQ_WAIT_US
 // says so (busy_waits.h).
 #include <ppc_recomp_shared.h>
 #include "title.h"
+#include "away.h"
 #include "busy_waits.h"
 #include "crash.h"
 #include "env.h"
 #include "guest.h"
 #include "jq_laps.h"
 #include "log.h"
+#include "kernel/objects.h"
 #include "spin_counts.h"
 
 #ifdef T_JQ_PopBatch
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -56,6 +70,8 @@ namespace
         jq::Rule rule;
         // MW2_JQ_TRACE: what the workers popped, by module, at the run's end.
         bool trace = false;
+        // MW2_TRACE_JQ_HELD: what a worker that goes on popping while the game is away says, once a second.
+        bool heldTrace = false;
     };
 
     void Report();
@@ -68,6 +84,7 @@ namespace
             made.rule.laps = uint32_t(std::max<uint64_t>(1, env::Number("MW2_JQ_LAPS", 4)));
             made.rule.gapNs = env::Number("MW2_JQ_GAP_US", 20) * 1000;
             made.trace = env::Flag("MW2_JQ_TRACE");
+            made.heldTrace = env::Flag("MW2_TRACE_JQ_HELD");
             if (made.trace) spins::g_report = Report;
             if (made.rule.waitNs)
                 LOGI("jobs: a worker that pops the batches it has just had %u times in a row, each within %llu us,"
@@ -98,11 +115,21 @@ namespace
         return nullptr;
     }
 
+    // MW2_TRACE_JQ_HELD: a worker's pops while the pause gate is closed and the hold did not stop it, summed over
+    // a second.
+    struct HeldRow
+    {
+        uint64_t since = 0, pops = 0, took = 0;
+        uint64_t yields = 0, delays = 0, polls = 0;     // the process's counts of the gate's other places at `since`
+        uint32_t batch = 0;                             // the last batch it took
+    };
+
     // What a worker thread has of its last pops.
     struct Worker
     {
         bool own = false;               // in a worker's own loop
         jq::Laps laps;
+        HeldRow held;
     };
     thread_local Worker t_worker;
 
@@ -126,6 +153,61 @@ namespace
         return hash ? hash : 1;
     }
 
+    // The module's name: a string the title keeps at the module's first word.
+    void ModuleName(uint32_t module, char (&name)[40])
+    {
+        const uint32_t text = *GuestPtr<be32>(module);
+        if (text >= 0x82000000u && text < 0x86000000u)
+            for (uint32_t i = 0; i + 1 < sizeof name; i++)
+            {
+                const char c = char(*GuestPtr<uint8_t>(text + i));
+                if (c < 32 || c > 126) break;
+                name[i] = c;
+            }
+    }
+
+    // MW2_TRACE_JQ_HELD: after a pop made while the pause gate is closed by a worker the hold did not stop. One line a
+    // second: the pops, those that took a batch, the last batch (its module, its function, the counter it waits for and
+    // that counter's value) and what the whole process called of the gate's other places in the same time. A worker
+    // that takes batches it cannot finish calls none of them, which is why nothing else stopped it.
+    void TraceHeld(HeldRow& row, uint32_t batch, bool took)
+    {
+        const uint64_t now = Now();
+        if (!row.since)
+        {
+            row.since = now;
+            row.yields = spins::Count(spins::kYield);
+            row.delays = spins::Count(spins::kNoSleep);
+            row.polls = spins::Count(spins::kPoll);
+        }
+        row.pops++;
+        if (took) { row.took++; row.batch = batch; }
+        if (now - row.since < 1'000'000'000ull) return;
+        char name[40]{};
+        char waits[96]{};
+        uint32_t module = 0, function = 0;
+        if (row.batch)
+        {
+            module = *GuestPtr<be32>(row.batch + T_JQ_BATCH_MODULE);
+            function = *GuestPtr<be32>(module + 8);
+            ModuleName(module, name);
+            const uint32_t counter = *GuestPtr<be32>(row.batch + T_JQ_BATCH_COUNTER);
+            if (counter)
+                std::snprintf(waits, sizeof waits, "waits for the counter at %08X to reach %u, which is %u", counter,
+                              uint32_t(*GuestPtr<be32>(row.batch + T_JQ_BATCH_VALUE)), uint32_t(*GuestPtr<be32>(counter)));
+            else
+                std::snprintf(waits, sizeof waits, "waits for no counter (its function answered not done)");
+        }
+        const char* const who = crash::CurrentThreadName();
+        LOGI("jobs: held: %s popped %llu times in %.2f s, %llu took a batch; the last batch is of %s (%08X, its function %08X) and %s;"
+             " the process called %llu yields, %llu Sleep(0)s and %llu waits for no time in that second",
+             who ? who : "a worker", (unsigned long long)row.pops, double(now - row.since) / 1e9, (unsigned long long)row.took,
+             name[0] ? name : "a module without a name", module, function, waits[0] ? waits : "took no batch",
+             (unsigned long long)(spins::Count(spins::kYield) - row.yields), (unsigned long long)(spins::Count(spins::kNoSleep) - row.delays),
+             (unsigned long long)(spins::Count(spins::kPoll) - row.polls));
+        row = {};
+    }
+
     void Report()
     {
         for (const Module& module : g_modules)
@@ -133,14 +215,7 @@ namespace
             const uint32_t address = module.address.load();
             if (!address || !module.pops.load()) continue;
             char name[40]{};
-            const uint32_t text = *GuestPtr<be32>(address);
-            if (text >= 0x82000000u && text < 0x86000000u)
-                for (uint32_t i = 0; i + 1 < sizeof name; i++)
-                {
-                    const char c = char(*GuestPtr<uint8_t>(text + i));
-                    if (c < 32 || c > 126) break;
-                    name[i] = c;
-                }
+            ModuleName(address, name);
             LOGI("jobs: the workers popped %llu batches of %s (%08X, its function %08X): %llu of them a batch just"
                  " had, %llu within the gap of the pop before, %llu waiting for a counter",
                  (unsigned long long)module.pops.load(), name[0] ? name : "a module without a name", address,
@@ -161,9 +236,14 @@ GUEST_HOOK(T_JQ_Run)
 
 GUEST_HOOK(T_JQ_PopBatch)
 {
-    const Settings& settings = TheSettings();
     Worker& worker = t_worker;
-    if ((settings.rule.waitNs == 0 && !settings.trace) || !worker.own)
+    // A held game stops its workers here, between two pops, before anything else (see the top of this file): the loop
+    // that calls this pops, runs and puts back with no wait, sleep or yield, so a pop is the one place a worker can be
+    // stopped, and it holds no lock of the title's then. A game in front, or kept for the others, goes straight on. Only
+    // a worker's own loop: a thread that helps with batches while it waits for some of them is left as it is.
+    if (worker.own) kernel::HoldWhileAway();
+    const Settings& settings = TheSettings();
+    if ((settings.rule.waitNs == 0 && !settings.trace && !settings.heldTrace) || !worker.own)
     {
         GUEST_ORIG(T_JQ_PopBatch)(ctx, base);
         return;
@@ -179,9 +259,14 @@ GUEST_HOOK(T_JQ_PopBatch)
     }
     const uint32_t batch = ctx.r5.u32;
     GUEST_ORIG(T_JQ_PopBatch)(ctx, base);
-    // Nothing popped: the title's own wait follows, and says nothing of the
-    // batches.
-    if (!(ctx.r3.u32 & 0xFF) || !batch) return;
+    const bool took = (ctx.r3.u32 & 0xFF) != 0 && batch != 0;
+    if (settings.heldTrace)
+    {
+        if (away::Paused()) TraceHeld(worker.held, batch, took);
+        else worker.held = {};
+    }
+    // Nothing popped: the title's own wait follows, and says nothing of the batches.
+    if (!took) return;
     const jq::Laps::Popped popped = worker.laps.Took(settings.rule, BytesOf(batch), Now());
     if (popped.again && popped.soon) spins::Note(spins::kBatchWaits);
     if (settings.trace)
