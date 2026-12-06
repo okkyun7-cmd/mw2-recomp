@@ -9,6 +9,11 @@ namespace console
     void Pump(PPCContext& ctx, unsigned char* base);
     // Queues one command for the next pump, from any thread -- a key press.
     void RunNow(const char* text);
+    // Takes back the commands RunNow queued with exactly this text that the pump
+    // has not taken yet (the bound's `disconnect` of a spell the player ended by
+    // coming back before the title polled its input); returns how many. Commands
+    // of MW2_CONSOLE's script are not touched, nor one already taken.
+    unsigned Cancel(const char* text);
     // The same for a command sent every frame, a camera being moved: the one
     // waiting is replaced instead of queued behind, and none of them is logged.
     void Place(const char* text);

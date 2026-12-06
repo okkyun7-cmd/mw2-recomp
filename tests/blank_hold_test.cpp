@@ -140,8 +140,9 @@ int main()
         away::detail::gate.Open();
         assert(Within([&] { return title.frames > frames + 20; }));
 
-        // Other players heard: the gate holds nobody, and the frames go on
-        // ten a second (PaceWhileAway) with the blanks under them.
+        // Other players heard, in a session (the kernel's say, xam.cpp): the gate holds nobody, and
+        // the frames go on ten a second (PaceWhileAway) with the blanks under them.
+        away::NoteSessions(true);
         away::NoteOthersHeard();
         assert(away::OnlineWithOthers());
         away::detail::gate.Close();

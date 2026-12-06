@@ -50,6 +50,10 @@ namespace away
         inline std::atomic<double> keepSeconds{ kKeepSeconds };
         // What leaving the match is, which the runtime sets (away.cpp).
         inline std::atomic<void (*)()> leaveAction{ nullptr };
+        // The kernel's say that this copy is in a session at all, made or joined (NoteSessions).
+        inline std::atomic<bool> inSession{ false };
+        // What drops a leave the title has not run yet (away.cpp); Enter calls it when the spell is over.
+        inline std::atomic<void (*)()> cancelAction{ nullptr };
 
         inline int64_t SteadyNs()
         {
@@ -97,10 +101,17 @@ namespace away
     // frames held a spell away, which is not what the device sustains.
     inline unsigned Spells() { return detail::gate.Closes(); }
 
+    // The kernel's say whether this copy is in any session now: one it made
+    // (hosting or not) or one it joined (kernel/xam.cpp). Without one the copy
+    // is in no match, whatever datagrams reach it: it is held, not kept.
+    inline void NoteSessions(bool any) { detail::inSession.store(any, std::memory_order_relaxed); }
+    // Hosting is a session too, whatever order the kernel tells them in.
+    inline bool HasSession() { return detail::inSession.load(std::memory_order_relaxed) || Hosting(); }
+
     // Other players are in this game with the player: a game held while they
     // play is a host gone or a player timed out, and their match ends with
     // it. Five seconds is many of a match's or a lobby's packets.
-    inline bool OnlineWithOthers() { return OthersHeard(kHeardSeconds); }
+    inline bool OnlineWithOthers() { return HasSession() && OthersHeard(kHeardSeconds); }
 
     // What the table says at `nowNs`, from the live inputs.
     inline Action Resolve(int64_t nowNs)
@@ -110,7 +121,7 @@ namespace away
         in.paused = true;
         in.hidden = detail::hidden.load(std::memory_order_acquire);
         in.humans = OthersHeardAt(nowNs, kHeardSeconds);
-        in.mode = ModeOf(Hosting(), in.humans);
+        in.mode = ModeOf(Hosting(), HasSession());
         if (in.hidden)
             in.hiddenFor = double(nowNs - detail::hiddenSinceNs.load(std::memory_order_relaxed)) / 1e9;
         return Decide(in, Limits{ detail::keepSeconds.load(std::memory_order_relaxed), kLeaveSeconds });
@@ -131,7 +142,7 @@ namespace away
     {
         State state;
         const bool humans = OthersHeardAt(nowNs, kHeardSeconds);
-        state.role = Hosting() ? State::Hosts : humans ? State::Joined : State::None;
+        state.role = Hosting() ? State::Hosts : (HasSession() && humans) ? State::Joined : State::None;
         switch (Resolve(nowNs))
         {
         case Action::Run: break;
@@ -223,7 +234,12 @@ namespace away
         {
             detail::hidden.store(false, std::memory_order_release);
             detail::hiddenSinceNs.store(0, std::memory_order_relaxed);
-            detail::leaveIssued.store(false, std::memory_order_relaxed);
+            // A leave the title has not run yet is taken from the console's queue by its
+            // next input poll, which a title in a level load or a movie may not make for
+            // a while: with the player back, that command would drop him from the match
+            // he came back to. It goes with the spell it was meant for.
+            if (detail::leaveIssued.exchange(false, std::memory_order_relaxed))
+                if (auto* cancel = detail::cancelAction.load(std::memory_order_relaxed)) cancel();
         }
         if (paused) detail::gate.Close();
         else detail::gate.Open();

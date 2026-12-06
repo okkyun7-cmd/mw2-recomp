@@ -151,11 +151,14 @@ class GameActivity : AppCompatActivity(), NativeListener {
     // Between onResume and onPause.
     private var inFront = false
 
-    // Away (syncAway): what the runtime was last told -- paused, and hidden,
-    // which is nobody seeing the screen rather than the controls' editor --
-    // and whether the game is seen, so that its pad, look and counters go.
-    private var toldPaused = false
-    private var toldHidden = false
+    // Away (syncAway): what this instance has told the runtime of the pause --
+    // paused, and hidden, which is nobody seeing the screen rather than the
+    // controls' editor -- and whether the game is seen, so that its pad, look
+    // and counters go. A new instance has told nothing (AwayTold): the run it
+    // finds may have been paused by the instance before it, which the system
+    // recreated (the language, font size or wallpaper changed), and it must say
+    // what it sees on its first sync or the run stays paused for good.
+    private val told = AwayTold()
     private var seen = false
     private val awayState = IntArray(3)
     private val awayTick = Runnable { refreshAway(shownNow()) }
@@ -2481,9 +2484,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
         val paused = !shown || overlay.editing
         val hidden = !shown
         var changed = false
-        if (paused != toldPaused || hidden != toldHidden) {
-            toldPaused = paused
-            toldHidden = hidden
+        if (told.needsTelling(paused, hidden)) {
             NativeBridge.nativeSetPaused(paused, hidden)
             changed = true
         }

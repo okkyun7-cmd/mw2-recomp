@@ -53,17 +53,21 @@ namespace
     // The test's own clock, in seconds from a start the run is put at.
     int64_t At(int64_t start, double seconds) { return start + int64_t(seconds * double(kSecond)); }
 
-    // Every live case begins with the game in front, nobody heard, nothing hosted.
-    std::atomic<int> g_left{ 0 };
+    // Every live case begins with the game in front, nobody heard, nothing hosted, no session.
+    std::atomic<int> g_left{ 0 }, g_cancelled{ 0 };
     void CountLeave() { g_left++; }
+    void CountCancel() { g_cancelled++; }
     void Reset()
     {
         away::Enter(false, false, 0);
         away::detail::othersHeardNs.store(0);
         away::NoteHosting(false);
+        away::NoteSessions(false);
         away::detail::keepSeconds.store(away::kKeepSeconds);
         away::detail::leaveAction.store(&CountLeave);
+        away::detail::cancelAction.store(&CountCancel);
         g_left = 0;
+        g_cancelled = 0;
     }
     // Another copy's datagram came in at `ns` (the run's clock, not the test's).
     void Heard(int64_t ns) { away::detail::othersHeardNs.store(ns); }
@@ -101,7 +105,8 @@ namespace
                 assert(away::Decide(In(true, hidden, Mode::Alone, false, t)) == Action::Hold);
                 assert(away::Decide(In(true, hidden, Mode::Host, false, t)) == Action::Hold);
                 assert(away::Decide(In(true, hidden, Mode::Joined, false, t)) == Action::Hold);
-                // A copy that hosts nothing and is in nobody's match is not made one by a stranger's datagram.
+                // A copy that is in no session is not made one by a stranger's datagram (Resolve builds this
+                // row: a menu with no session that takes a search or a reply; AMenuThatHearsStrangersIsHeld).
                 assert(away::Decide(In(true, hidden, Mode::Alone, true, t)) == Action::Hold);
             }
     }
@@ -150,6 +155,8 @@ namespace
 
     void TheModeFollowsWhatTheKernelAndTheNetworkSay()
     {
+        // The second is whether the copy is in a session at all (the kernel's say, xam.cpp), not whether
+        // anything was heard: what is heard is the table's other input.
         assert(away::ModeOf(false, false) == Mode::Alone);
         assert(away::ModeOf(true, false) == Mode::Host);
         assert(away::ModeOf(true, true) == Mode::Host);
@@ -240,9 +247,78 @@ namespace
         assert(g_left == 2);
     }
 
+    void AMenuThatHearsStrangersIsHeldNotKept()
+    {
+        // The multiplayer menu, the campaign, the list of games before one is chosen: no session. A stranger's
+        // search or reply, or the bytes of a lobby's stream, reach it, and with the screen off it was kept for
+        // ten minutes under a wake lock and then sent `disconnect` into a menu: any datagram kept the game.
+        Reset();
+        const int64_t t0 = away::detail::SteadyNs();
+        away::Enter(true, true, t0);
+        for (double s : { 0.0, 1.0, 10.0, kKeep - 1, kKeep, kKeep + kLeave, 3600.0 })
+        {
+            Heard(At(t0, s));                  // heard this very moment, every time
+            assert(away::Resolve(At(t0, s)) == Action::Hold);
+            const State state = away::Describe(At(t0, s));
+            assert(state.where == State::Held && state.role == State::None && state.secondsLeft == -1);
+            assert(!away::OnlineWithOthers());
+        }
+        assert(g_left == 0);                   // nothing to leave
+        // The same traffic once the title has a session (it made one, or joined one) is a match: kept.
+        Heard(At(t0, 20));
+        away::NoteSessions(true);
+        assert(away::Resolve(At(t0, 20)) == Action::Keep);
+        assert(away::Describe(At(t0, 20)).role == State::Joined);
+        assert(away::OnlineWithOthers());
+        // The session ends (XSessionDelete): held again.
+        away::NoteSessions(false);
+        assert(away::Resolve(At(t0, 21)) == Action::Hold);
+        away::Enter(false, false, At(t0, 30));
+    }
+
+    void AReturnTakesBackALeaveTheTitleHasNotRun()
+    {
+        // The bound falls while the title swaps frames but polls no input (a level load, a movie): the leave
+        // waits in the console's queue. The player comes back first; the command must go with the spell.
+        Reset();
+        away::NoteHosting(true);
+        const int64_t t0 = away::detail::SteadyNs();
+        Heard(t0);
+        away::Enter(true, true, t0);
+        Heard(At(t0, kKeep));
+        assert(away::Resolve(At(t0, kKeep)) == Action::Leave);
+        away::LeaveOnce();
+        assert(g_left == 1 && g_cancelled == 0);
+        away::Enter(false, false, At(t0, kKeep + 2));            // back, inside the leave band
+        assert(g_cancelled == 1);
+        away::Enter(false, false, At(t0, kKeep + 3));            // nothing more is pending
+        assert(g_cancelled == 1);
+        // A spell that issued no leave has nothing to take back.
+        Heard(At(t0, 700));
+        away::Enter(true, true, At(t0, 700));
+        away::Enter(false, false, At(t0, 710));
+        assert(g_cancelled == 1 && g_left == 1);
+        // The controls' editor opening after a leave is the player back at the screen too.
+        Heard(At(t0, 800));
+        away::Enter(true, true, At(t0, 800));
+        away::Resolve(At(t0, 800 + kKeep));
+        away::LeaveOnce();
+        assert(g_left == 2);
+        away::Enter(true, false, At(t0, 800 + kKeep + 1));
+        assert(g_cancelled == 2);
+        // The next spell leaves again, once, as ever.
+        away::Enter(true, true, At(t0, 2000));
+        away::LeaveOnce();
+        away::LeaveOnce();
+        assert(g_left == 3);
+        away::Enter(false, false, At(t0, 2001));
+        assert(g_cancelled == 3);
+    }
+
     void AClientIsKeptLikeAHostAndSaidToBeOne()
     {
         Reset();
+        away::NoteSessions(true);               // it joined somebody's session (xam.cpp)
         const int64_t t0 = away::detail::SteadyNs();
         Heard(t0);
         away::Enter(true, true, t0);
@@ -396,6 +472,8 @@ int main()
     ALeaveAtTheFirstFrameOfTheLeaveBand();
     TheMixerIsHeldEvenWithPlayersInTheGame();
     EachWayOfLeavingTheFrontStartsTheTimeOnce();
+    AMenuThatHearsStrangersIsHeldNotKept();
+    AReturnTakesBackALeaveTheTitleHasNotRun();
     std::puts("away-policy-test ok");
     std::fflush(stdout);
     return 0;

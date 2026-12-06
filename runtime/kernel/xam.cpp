@@ -574,18 +574,23 @@ namespace
     }
 
     // Whether this machine hosts a session now -- a system-link game, or a
-    // party or lobby it made -- for the app's pause (away.h): a game that hosts
-    // is in the middle of its own match, while one that only hears others is
-    // taken for a guest in somebody's. Whenever the sessions change.
+    // party or lobby it made -- and whether it is in any session at all, one it
+    // joined included, for the app's pause (away.h): a game that hosts is in
+    // the middle of its own match, one that is in somebody else's session is a
+    // guest, and one with no session is in no match whatever datagrams reach it
+    // (a menu on a network that carries other copies' searches). Whenever the
+    // sessions change.
     void UpdateHosting()
     {
-        bool hosting = false;
+        bool hosting = false, any = false;
         {
             std::lock_guard g(g_sessionLock);
+            any = !g_sessions.empty();
             for (const auto& [object, s] : g_sessions)
                 hosting = hosting || s.systemLink || (s.flags & kHost) != 0;
         }
         away::NoteHosting(hosting);
+        away::NoteSessions(any);
     }
 
     // The system-link game this machine hosts: the newest such session that

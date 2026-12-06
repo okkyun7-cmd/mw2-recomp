@@ -656,13 +656,19 @@ alone and a lobby alone send this copy nothing, and with `MW2_NETWORK=none`
 nothing but itself can reach it, so those are held. What it does not see: a
 player who has sent nothing for five seconds, and the demonware services of
 Advanced Warfare and Black Ops III, which are not other players. What it
-cannot tell from a player: a stranger's System Link search on the same
-network, which a copy in a menu takes as somebody's match; that copy is kept
+cannot tell from a player is a stranger's System Link search heard by a copy
+that has a session. A copy that has none, which is to say the kernel has no
+session of its own in `g_sessions` (`away::NoteSessions`, told by
+`UpdateHosting` in `runtime/kernel/xam.cpp`: one it made or one it joined,
+System Link or Live), is in no match whatever it hears, and is held: the
+multiplayer's first menu, the campaign, a menu on a network that carries other
+copies' searches. Advanced Warfare makes two lobby sessions as System Link's
+menu opens, so from there on a stranger's search keeps the copy like a match:
 dark and for the bound below, not drawn and not for ever as it once was.
 
-Whether this copy hosts is the kernel's say (`UpdateHosting` in
-`runtime/kernel/xam.cpp`: a System Link session or a Live party or lobby it
-made), and says only what the app writes in the notification (host or player).
+Whether this copy hosts is the kernel's say too (a System Link session or a
+Live party or lobby it made), and says only what the app writes in the
+notification (host or player).
 Kept running, the game's frames come ten a second (`away::PaceWhileAway`), not
 drawn; its mixer and voice capture are held and the sound stream paused, as
 nobody hears them. The time is `MW2_AWAY_KEEP` seconds (600) from when the

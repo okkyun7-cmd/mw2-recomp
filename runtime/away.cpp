@@ -14,11 +14,20 @@ namespace
 {
     // What leaving the match is: the command a player's Leave game ends in,
     // through the title's own console (console.cpp pumps it on the title's
-    // next frame, which a game that is kept has).
+    // next input poll, which a game that is kept makes).
     void LeaveTheMatch()
     {
         LOGI("away: the time the others are kept is over: the game leaves the match");
         console::RunNow("disconnect");
+    }
+
+    // The player came back before the title took that command up (it was loading
+    // a level or playing a movie, and polled no input): it is for the spell that
+    // is over, and goes with it.
+    void CancelTheLeave()
+    {
+        if (const unsigned n = console::Cancel("disconnect"))
+            LOGI("away: back before the title took up the leave: %u `disconnect` taken back", n);
     }
 }
 
@@ -32,6 +41,7 @@ void away::Set(bool paused, bool hidden)
 void away::Configure()
 {
     detail::leaveAction.store(&LeaveTheMatch, std::memory_order_relaxed);
+    detail::cancelAction.store(&CancelTheLeave, std::memory_order_relaxed);
     const uint64_t keep = env::Number("MW2_AWAY_KEEP", uint64_t(kKeepSeconds));
     detail::keepSeconds.store(double(keep), std::memory_order_relaxed);
     if (keep != uint64_t(kKeepSeconds))

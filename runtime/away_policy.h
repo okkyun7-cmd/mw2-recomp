@@ -25,22 +25,27 @@
 //   Hold   again after that, until the player comes back.
 //
 // Other players are those whose datagram this copy took in the last five
-// seconds (away.h). A hosting copy with none is a match of bots: held.
+// seconds (away.h), and only a copy that is in a session has any: the kernel
+// says whether it made or joined one (kernel/xam.cpp). A copy with no session at
+// all -- a menu, the campaign, the list of games before one is chosen -- is held
+// whatever it hears: a stranger's search or reply, or the bytes of a lobby's
+// stream, are the network's business and not a match to keep (a wake lock for
+// ten minutes and then a `disconnect` in a menu). A hosting copy with nobody
+// heard is a match of bots: held.
 
 #include <cstdint>
 
 namespace away
 {
     // What this copy is doing with the others, as far as it can tell. The
-    // kernel knows when it hosts a session (kernel/xam.cpp); a copy that
-    // hears others and hosts nothing is in somebody's match, or is a menu on
-    // a network that carries other copies' searches, and cannot be told
-    // apart from one.
+    // kernel knows whether it hosts a session and whether it is in one at all
+    // (kernel/xam.cpp); a copy in a session that hosts nothing is in somebody
+    // else's match.
     enum class Mode : uint8_t
     {
-        Alone,    // hosts nothing and hears nobody: single player, a menu
+        Alone,    // is in no session: single player, a menu, the list of games
         Host,     // hosts a session: a match of bots if nobody is heard
-        Joined,   // hosts nothing and hears others: a match somebody else hosts
+        Joined,   // is in a session it does not host: a match somebody else hosts
     };
 
     enum class Action : uint8_t
@@ -75,14 +80,14 @@ namespace away
         double leave = kLeaveSeconds;
     };
 
-    constexpr Mode ModeOf(bool hosting, bool humans)
+    constexpr Mode ModeOf(bool hosting, bool inSession)
     {
-        return hosting ? Mode::Host : humans ? Mode::Joined : Mode::Alone;
+        return hosting ? Mode::Host : inSession ? Mode::Joined : Mode::Alone;
     }
 
-    // The table. `humans` of an Alone copy counts for nothing: it hosts
-    // nothing and is in no match that it knows of, and what it hears is the
-    // network's other business.
+    // The table. `humans` of an Alone copy counts for nothing: it is in no
+    // session, so there is no match it could be keeping, and what it hears is
+    // the network's other business.
     constexpr Action Decide(const Inputs& in, const Limits& limits = {})
     {
         if (!in.paused) return Action::Run;

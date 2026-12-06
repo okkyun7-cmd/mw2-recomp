@@ -114,6 +114,9 @@ if(BUILD_TESTING)
     mw3_runtime_test(kernel_profile_test runtime/kernel/profile.cpp runtime/kernel/durable.cpp)
     add_test(NAME kernel-input-scripted COMMAND kernel_input_test scripted)
     set_tests_properties(kernel-input-scripted PROPERTIES TIMEOUT 60)
+    # The leave the bound queues (console::RunNow("disconnect")) taken back when the player
+    # is back before the title polled its input (console::Cancel, away.h's Enter).
+    mw3_runtime_test(console_cancel_test runtime/console_queue.cpp)
     # The PM4 command processor, fed streams built by the test, with a recording fake
     # standing in for the Vulkan renderer.
     mw3_runtime_test(gpu_command_processor_test runtime/gpu/command_processor.cpp)

@@ -39,3 +39,37 @@ object Visibility {
     fun shown(resumed: Boolean, displayState: Int?, interactive: Boolean?): Boolean =
         resumed && displayShows(displayState) && interactive != false
 }
+
+/**
+ * What one [GameActivity] instance has told the runtime of the pause
+ * (`nativeSetPaused`), so that it tells it only what changed -- and tells it
+ * everything on its first sync.
+ *
+ * The runtime outlives the activity: a run that is going on is found again by
+ * the next instance (`nativeStart` answers true for it). An activity the system
+ * recreates over a spell away (the language, the font size or bold text changed,
+ * or on Android 12 and later a wallpaper change) is a new instance that finds a
+ * run its predecessor's `onPause` closed the gate of. Its first sync works out
+ * paused=false, and an instance that began by believing it had told the runtime
+ * `false` would take that for nothing to say: the gate would stay closed for
+ * good, the picture frozen or black, the sound paused, and a hosted match still
+ * counting its bound. So a new instance has told nothing: null, never `false`.
+ *
+ * Pure, so a test holds it ([AwayToldTest]).
+ */
+class AwayTold {
+    private var paused: Boolean? = null
+    private var hidden: Boolean? = null
+
+    /**
+     * Whether the runtime is to be told [paused] and [hidden] now: on the
+     * first call of an instance whatever they are, after that when either
+     * changed. What is told is remembered.
+     */
+    fun needsTelling(paused: Boolean, hidden: Boolean): Boolean {
+        if (paused == this.paused && hidden == this.hidden) return false
+        this.paused = paused
+        this.hidden = hidden
+        return true
+    }
+}
