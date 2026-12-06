@@ -14,6 +14,15 @@
 // A worker does not wait while a queue still counts an entry (one that its
 // own check refused for now), and the threads that help with jobs while they
 // wait for one (sub_8242CCA8) are left as they are.
+//
+// The multiplayer's executable has the same loop, and has its lap hooked for
+// one thing only: a game that is held (runtime/away.h) holds its workers at
+// the first line of a lap, in both executables. Without that the multiplayer's
+// two workers went round at 99% of a core each for as long as the game was
+// held, in a match, and in the menu after leaving it, with the screen off
+// (AYN Thor, 6 December 2026); the campaign's stopped only because its idle
+// wait ended in the hold, which a lap that took more than kEmptyLap, or a
+// queue that still counts an entry, never reaches.
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "env.h"
@@ -73,6 +82,12 @@ GUEST_HOOK(T_Job_Add)
 
 GUEST_HOOK(T_Job_WorkerLap)
 {
+    // A game that is held holds its workers here, between two laps, before
+    // anything else: the loop that calls this never waits, sleeps or yields
+    // (the gate's other places, runtime/away.h), so a lap is the one place a
+    // worker can be stopped, and it holds no lock of the title's then. A game
+    // in front, or kept for the others, goes straight on.
+    kernel::HoldWhileAway();
     const auto idle = IdleBeforeWait();
     if (idle.count() == 0)
     {
@@ -96,8 +111,5 @@ GUEST_HOOK(T_Job_WorkerLap)
     }
     // Woken for an entry: more are likely, so the idle time starts again.
     if (g_added.load() != added) lastJob = Clock::now();
-    // Nothing came, and the app is not in front: a thousand laps a second
-    // of nothing until it is back (kernel::HoldWhileAway).
-    else kernel::HoldWhileAway();
 }
 #endif

@@ -29,3 +29,5 @@ inline uint64_t PPC_QueryTimebase() { return 0; }
 using PPCFunc = void(PPCContext& ctx, uint8_t* base);
 
 #define PPC_FUNC(x) void x(PPCContext& __restrict ctx, uint8_t* base)
+// The recompiler's own spelling of a function that has an original and a hook (title.h's GUEST_HOOK).
+#define PPC_FUNC_IMPL(x) extern "C" void x(PPCContext& __restrict ctx, uint8_t* base)
