@@ -52,11 +52,13 @@
 // and the run's last lines say how much of its list a run used
 // (`renderer: MW2_KNOWN_PIPELINES: ...`).
 //
-// This header is the list and how a program just loaded is told to be one it
-// names. No device in it (tests/known_pipelines_test.cpp).
+// This header is the list, how a program just loaded is told to be one it
+// names, and what is done with the programs it does not. No device in it
+// (tests/known_pipelines_test.cpp).
 #include "bindings.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -121,26 +123,50 @@ namespace vk::known
         }
 
         // `each(name)` for every name in the list that VariantOf takes for
-        // one of the program hashing to `hash`. A pixel program's name with
-        // slots to read back in is its hash and a count of 32 bits, so a
-        // name within that of the hash is offered too, which another
+        // one of the program hashing to `hash`; how many it offered, none
+        // where the list does not name the program. A pixel program's name
+        // with slots to read back in is its hash and a count of 32 bits, so
+        // a name within that of the hash is offered too, which another
         // program's is once in billions: whoever builds it looks at what the
         // slots come to in the program (Translation::readBack).
-        template <class Each> void Of(bool pixel, uint64_t hash, Each&& each) const
+        template <class Each> size_t Of(bool pixel, uint64_t hash, Each&& each) const
         {
+            size_t offered = 0;
             if (!pixel)
             {
                 for (const uint64_t name : { hash, bindings::UnclippedProgram(hash) })
-                    if (std::binary_search(m_vertex.begin(), m_vertex.end(), name)) each(name);
-                return;
+                    if (std::binary_search(m_vertex.begin(), m_vertex.end(), name))
+                    {
+                        each(name);
+                        offered++;
+                    }
+                return offered;
             }
             for (auto at = std::lower_bound(m_pixel.begin(), m_pixel.end(), hash);
                  at != m_pixel.end() && *at - hash <= UINT32_MAX; ++at)
+            {
                 each(*at);
+                offered++;
+            }
+            return offered;
         }
 
     private:
         // Sorted, each name once.
         std::vector<uint64_t> m_vertex, m_pixel;
     };
+
+    // Whether a program the title's loader has just handed over is the
+    // renderer's shader workers' too (PrepareShader), in a title whose every
+    // program went to them before it had a list (T_SHADERS_ELSE_PREPARED,
+    // shader_preload.cpp). `listDecides`: a list is in use, and the renderer
+    // has said so; where none is, or the renderer is not up to say, every
+    // program goes, as it did. Where a list decides, the programs it names
+    // are built by the warm-up with the pipelines of the list they are in,
+    // and a worker compiling them as well would do the work twice. **A
+    // program it does not name is the workers' as it was**: a list is one
+    // level's, and another level of the title loads programs it has no
+    // name for, which nothing else would compile before the draw that waits
+    // for each of them.
+    constexpr bool ToWorkers(bool listDecides, bool named) { return !listDecides || !named; }
 }

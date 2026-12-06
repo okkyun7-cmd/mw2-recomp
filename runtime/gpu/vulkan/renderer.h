@@ -45,9 +45,12 @@ namespace vk::renderer
     // The same, in a title whose levels' pipelines the app has a list of
     // (known_pipelines.h): a program the list names is kept, and a pipeline
     // of the list is built by the warm-up's threads once both of its
-    // programs have been handed over; one the list does not name is left
-    // to its first draw. False where no list is in use: nothing was done
-    // with the program. Any thread, before Initialise too; returns at once.
+    // programs have been handed over. True where the list names the program
+    // and has it. False where no list is in use, and where the list has no
+    // name for it: nothing was done with the program, and it is the
+    // caller's to have built ahead or to leave to its first draw
+    // (shader_preload.cpp). Any thread, before Initialise too; returns at
+    // once.
     bool LoadedShader(bool pixel, const uint32_t* code, size_t words);
     // Whether LoadedShader has a use for a program: not in a title without
     // a list, and not on a device the list is not used on, where this is

@@ -671,6 +671,8 @@ namespace vk::renderer::detail
         std::atomic<uint32_t> g_loaded[2]{};
         // Every time the title made or bound one (LoadsWanted): vertex, pixel.
         std::atomic<uint32_t> g_bound[2]{};
+        // Of those the loader handed over, the ones the list has no name for: vertex, pixel.
+        std::atomic<uint32_t> g_unnamed[2]{};
 
         // Under g_lock.
         void Index()
@@ -1331,13 +1333,14 @@ namespace vk::renderer::detail
         }
         LOGI("renderer: MW2_KNOWN_PIPELINES: %zu pipelines in the list, %u of them built by the run's end; the"
              " title made or bound %u vertex and %u pixel programs, its loader handed over %u and %u that were"
-             " not the last one's bytes again, %u of them under a name of the list's;"
+             " not the last one's bytes again, %u names of the list's among them and %u vertex and %u pixel"
+             " programs it has no name for;"
              " %u pipelines were asked of the warm-up before a draw asked, %u programs were there or built for"
              " them and %u were not buildable under the name",
              known::g_list.size(), there, known::g_bound[0].load(), known::g_bound[1].load(),
              known::g_loaded[0].load(), known::g_loaded[1].load(),
-             known::g_handed.load(), known::g_pipelinesAsked.load(), known::g_built.load(),
-             known::g_refused.load());
+             known::g_handed.load(), known::g_unnamed[0].load(), known::g_unnamed[1].load(),
+             known::g_pipelinesAsked.load(), known::g_built.load(), known::g_refused.load());
     }
 
     // A pipeline for the threads that build the ones draws wait for. `ahead`
@@ -2179,7 +2182,7 @@ bool vk::renderer::LoadedShader(bool pixel, const uint32_t* code, size_t words)
         return false;
     }
     std::shared_ptr<const std::vector<uint32_t>> microcode;
-    kept::g_names.Of(pixel, hash, [&](uint64_t name) {
+    const size_t names = kept::g_names.Of(pixel, hash, [&](uint64_t name) {
         const auto [program, fresh] = kept::g_programs.try_emplace(name);
         if (!fresh) return;
         if (!microcode) microcode = std::make_shared<const std::vector<uint32_t>>(code, code + words);
@@ -2189,7 +2192,11 @@ bool vk::renderer::LoadedShader(bool pixel, const uint32_t* code, size_t words)
         // Before the renderer is up the programs wait (StartKnown).
         if (kept::g_use.load(std::memory_order_relaxed) == kept::kOn) kept::Ask(name);
     });
-    return true;
+    // A program the list has no name for is not its to take: the caller has
+    // it built, or leaves it to its first draw, as it does where there is no
+    // list (shader_preload.cpp, vk::known::ToWorkers).
+    if (!names) kept::g_unnamed[pixel].fetch_add(1, std::memory_order_relaxed);
+    return names != 0;
 }
 
 void vk::renderer::PipelineWork(uint32_t& asked, uint32_t& built, uint64_t& longestBuildingMs)

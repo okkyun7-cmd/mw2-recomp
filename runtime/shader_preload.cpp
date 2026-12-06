@@ -32,6 +32,9 @@
 #include "log.h"
 #include "diagnostics.h"
 #include "gpu/vulkan/renderer.h"
+#ifdef T_SHADERS_KNOWN
+#include "gpu/vulkan/known_pipelines.h"
+#endif
 
 #include <atomic>
 #include <vector>
@@ -95,7 +98,8 @@ namespace
         // list: each still does, at every hand-over as it did, unless the
         // renderer has said that a list is in use -- so not on a device
         // that is given none, not under MW2_KNOWN_PIPELINES=0, and not
-        // before the renderer is up.
+        // before the renderer is up -- and the list names it
+        // (vk::known::ToWorkers below).
         constexpr bool otherwise = true;
         const bool prepared = !(wanted && vk::renderer::LoadsDecided());
 #else
@@ -124,14 +128,22 @@ namespace
         const bool bound = microcode != 0;
         if (!microcode) microcode = program + offset;
 #ifdef T_SHADERS_KNOWN
-        // The same bytes again, where the list is all that takes them.
+        // The same bytes again, where a list decides: what it names it has,
+        // and the workers have what it does not (PrepareShader takes a
+        // program once).
         if (!prepared && !looked && Seen(pixel, microcode, bytes)) return;
 #endif
         std::vector<uint32_t> code(bytes / 4);
         for (size_t i = 0; i < code.size(); i++) code[i] = Word(microcode + uint32_t(i) * 4);
 #ifdef T_SHADERS_KNOWN
-        const bool taken = wanted && vk::renderer::LoadedShader(pixel, code.data(), code.size());
-        if (otherwise && (prepared || !taken)) vk::renderer::PrepareShader(pixel, code.data(), code.size());
+        // Kept for the list's pipelines where the list names it. A program
+        // it does not name -- a level the list was not made from has
+        // thousands of them -- goes to the workers as it did before the
+        // title had a list, and as it does where there is none: nothing
+        // else would build it ahead of the first draw with it.
+        const bool named = wanted && vk::renderer::LoadedShader(pixel, code.data(), code.size());
+        if (otherwise && vk::known::ToWorkers(!prepared, named))
+            vk::renderer::PrepareShader(pixel, code.data(), code.size());
 #else
         vk::renderer::PrepareShader(pixel, code.data(), code.size());
 #endif

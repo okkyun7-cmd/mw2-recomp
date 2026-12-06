@@ -1,6 +1,7 @@
 // The pipelines a level is known to be drawn with (runtime/gpu/vulkan/known_pipelines.h): how a program the title
-// has just loaded is told to be one a list names, under each of the names a draw may ask for it by, and what the
-// lists the app carries hold.
+// has just loaded is told to be one a list names, under each of the names a draw may ask for it by, which of the
+// programs a loader hands over go to the renderer's shader workers (the ones the list does not name do: another
+// level of the title has thousands), and what the lists the app carries hold.
 #include "known_pipelines.h"
 
 #include <cstdio>
@@ -137,6 +138,119 @@ int main()
     // The one case the hash does not settle: the builder tells it by the slots the program samples.
     Check(same(VariantOf(true, kNear, kPixel), true, 0x1234'5678u, false),
           "a program within 32 bits reads as this one with slots: what is built for it has to say they are its own");
+
+    // How many names Of offers is how many times it calls back, and none where the list does not name the
+    // program: that is what vk::renderer::LoadedShader answers by (renderer_pipelines.cpp), and so what
+    // shader_preload.cpp keeps for the list and what it hands to the workers.
+    {
+        size_t calls = 0;
+        const auto count = [&](uint64_t) { calls++; };
+        Check(names.Of(true, kPixel, count) == 3 && calls == 3, "a pixel program with three names is offered three times");
+        calls = 0;
+        Check(names.Of(false, kVertex, count) == 1 && calls == 1, "a vertex program with a name is offered once");
+        calls = 0;
+        Check(names.Of(false, kClamped, count) == 1 && calls == 1, "a vertex program named in its clamped form is offered once");
+        calls = 0;
+        Check(names.Of(false, kOther, count) == 0 && names.Of(true, kOther, count) == 0 &&
+                  names.Of(true, kUntested, count) == 0 && calls == 0,
+              "a program the list has no name for is offered none");
+        Check(Names{}.Of(true, kPixel, count) == 0 && Names{}.Of(false, kVertex, count) == 0 && calls == 0,
+              "an empty list names no program");
+    }
+
+    // Where the programs go. Modern Warfare 3's multiplayer had every program built by the workers before it had
+    // a list; with one in use it keeps those the list names for the list's pipelines, and a map the list was not
+    // made from (the list is Dome's) loads programs it has no name for, which only the workers would build before
+    // the draw that waits for each of them. shader_preload.cpp's hand-over, with the renderer's answers made of
+    // the list: `wanted` is vk::renderer::LoadsWanted (a list is in use or waited for), `decided` is LoadsDecided.
+    struct Handed
+    {
+        bool kept, workers;
+    };
+    const auto handOver = [](const Names& listed, bool wanted, bool decided, bool pixel, uint64_t hash) {
+        const bool listDecides = wanted && decided;
+        const bool named = wanted && listed.Of(pixel, hash, [](uint64_t) {}) != 0;
+        return Handed{ named, vk::known::ToWorkers(listDecides, named) };
+    };
+    {
+        // The condition itself.
+        Check(!vk::known::ToWorkers(true, true), "a program the list decides on and names is the list's alone");
+        Check(vk::known::ToWorkers(true, false), "a program the list decides on and does not name goes to the workers");
+        Check(vk::known::ToWorkers(false, false) && vk::known::ToWorkers(false, true),
+              "with no list deciding (none in use, or the renderer not up) every program goes to the workers");
+
+        // One of a list's own programs and one it has not heard of, as a loader hands them over.
+        Check(handOver(names, true, true, false, kVertex).kept && !handOver(names, true, true, false, kVertex).workers,
+              "a vertex program of the list is kept and not given to the workers");
+        Check(handOver(names, true, true, true, kPixel).kept && !handOver(names, true, true, true, kPixel).workers,
+              "a pixel program of the list is kept and not given to the workers");
+        Check(!handOver(names, true, true, false, kOther).kept && handOver(names, true, true, false, kOther).workers,
+              "a vertex program the list has no name for is given to the workers");
+        Check(!handOver(names, true, true, true, kOther).kept && handOver(names, true, true, true, kOther).workers,
+              "a pixel program the list has no name for is given to the workers");
+        Check(handOver(names, true, false, true, kPixel).kept && handOver(names, true, false, true, kPixel).workers,
+              "before the renderer says, a program of the list is kept and given to the workers as well");
+        Check(!handOver(names, false, true, true, kPixel).kept && handOver(names, false, true, true, kPixel).workers &&
+                  !handOver(names, false, true, false, kVertex).kept && handOver(names, false, true, false, kVertex).workers,
+              "where no list is in use every program goes to the workers and the list keeps none");
+    }
+
+    // A level of each title that has a list, and the same level on another map: its programs are the list's and
+    // as many again that it has no name for.
+    {
+        uint64_t seed = 0x2545F4914F6CDD1Dull;
+        const auto next = [&seed] {
+            uint64_t z = (seed += 0x9E3779B97F4A7C15ull);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+            return z ^ (z >> 31);
+        };
+        const struct
+        {
+            const char* title;
+            std::span<const Pipeline> list;
+        } titles[] = {
+            { "Black Ops", { kBlackOps, std::size(kBlackOps) - 1 } },
+            { "Black Ops' multiplayer", { kBlackOpsMultiplayer, std::size(kBlackOpsMultiplayer) - 1 } },
+            { "Call of Duty 4", { kCallOfDuty4, std::size(kCallOfDuty4) - 1 } },
+            { "Call of Duty 4's multiplayer", { kCallOfDuty4Multiplayer, std::size(kCallOfDuty4Multiplayer) - 1 } },
+            { "Modern Warfare 3's multiplayer", { kModernWarfare3Multiplayer, std::size(kModernWarfare3Multiplayer) - 1 } },
+        };
+        for (const auto& [title, theList] : titles)
+        {
+            const Names listed{ theList };
+            std::set<uint64_t> vertex, pixel;
+            for (const Pipeline& p : theList)
+            {
+                vertex.insert(p.vertexShader);
+                pixel.insert(p.pixelShader);
+            }
+            // The list's own programs, each found by the name it is listed under.
+            uint32_t named = 0, keptAlone = 0, strangers = 0, strangersKept = 0, strangersToWorkers = 0;
+            for (const bool isPixel : { false, true })
+                for (const uint64_t hash : isPixel ? pixel : vertex)
+                {
+                    const Handed handed = handOver(listed, true, true, isPixel, hash);
+                    named += handed.kept;
+                    keptAlone += handed.kept && !handed.workers;
+                }
+            // As many programs again that no name of the list is within reach of.
+            for (size_t i = 0; i < vertex.size() + pixel.size(); i++)
+            {
+                const bool isPixel = i & 1;
+                const uint64_t hash = next();
+                if (listed.Of(isPixel, hash, [](uint64_t) {})) continue;
+                const Handed handed = handOver(listed, true, true, isPixel, hash);
+                strangers++;
+                strangersKept += handed.kept;
+                strangersToWorkers += handed.workers;
+            }
+            Check(named == vertex.size() + pixel.size() && keptAlone == named,
+                  std::string(title) + ": every program the list has is kept for it and none goes to the workers");
+            Check(strangers > 0 && strangersKept == 0 && strangersToWorkers == strangers,
+                  std::string(title) + ": every program the list has no name for goes to the workers and none is kept");
+        }
+    }
 
     CheckList("Black Ops", { kBlackOps, std::size(kBlackOps) - 1 });
     CheckList("Black Ops' multiplayer", { kBlackOpsMultiplayer, std::size(kBlackOpsMultiplayer) - 1 });
