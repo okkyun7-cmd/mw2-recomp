@@ -814,7 +814,7 @@
     <string name="graphics_check_title">Bu telefon oyunu çalıştıramıyor</string>
     <string name="graphics_check_message">Hiçbir ayar ya da başka bir grafik sürücüsü, oyunun işleyicisinin burada ihtiyaç duyduğunu ekleyemez. Oyunlar Snapdragon 865 veya daha iyisini ya da Mali-G57 veya daha yenisini gerektirir.\n\nGrafik çipi: %1$s\nSürücü: %2$s\nEksik: %3$s\n\nBunun yanlış olduğunu düşünüyorsan Yine de devam et\'e dokun.</string>
     <string name="graphics_check_continue">Yine de devam et</string>
-    <string name="device_lost_message">Oyun kapandı çünkü grafik sürücüsü grafik çipini kaybetti: oyun çizim yaparken sürücü çipi sıfırladı ve ona bundan sonra gönderilen hiçbir şey tamamlanamadı.\n\nKullanılan sürücü %1$s idi; telefonun kendi sürücüsü değil. Başka bir sürücü ya da telefonun kendi sürücüsü farklı davranabilir: hepsi Ayarlar › Grafik sürücüsü bölümünde listelenir.</string>
+    <string name="device_lost_message">%1$s sürücüsü grafik çipini kaybetti.\nBaşka bir sürücü ya da telefonun kendi sürücüsünü seç: Yardım ve ayarlar › Grafik sürücüsü.\n\nOyun kapandı çünkü oyun çizim yaparken sürücü çipi sıfırladı ve ona bundan sonra gönderilen hiçbir şey tamamlanamadı. Bu, telefonun kendi sürücüsü değil; başka bir sürücü farklı davranabilir.</string>
     <string name="device_lost_message_own">Oyun kapandı çünkü grafik sürücüsü grafik çipini kaybetti: oyun çizim yaparken sürücü çipi sıfırladı ve ona bundan sonra gönderilen hiçbir şey tamamlanamadı.\n\nKullanılan sürücü telefonun kendi sürücüsüydü.</string>
     <string name="driver_status_lost">Bu telefonda bir oyunda grafik çipini kaybetti</string>
     <string name="driver_status_lost_times">Bu telefonda bir oyunda grafik çipini kaybetti (×%1$d)</string>

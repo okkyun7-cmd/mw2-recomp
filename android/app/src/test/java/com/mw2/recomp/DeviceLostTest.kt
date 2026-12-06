@@ -129,11 +129,7 @@ class DeviceLostTest {
             .filter { File(it, "strings.xml").isFile }
         assertEquals("English and the thirteen translations", 14, folders.size)
         for (folder in folders) {
-            val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(folder, "strings.xml"))
-            val strings = document.getElementsByTagName("string")
-            val present = (0 until strings.length).associate {
-                strings.item(it).attributes.getNamedItem("name").nodeValue to strings.item(it).textContent
-            }
+            val present = resStrings(folder)
             val missing = names - present.keys
             assertTrue("${folder.name} lacks $missing", missing.isEmpty())
             // The custom driver's message takes the driver's name and says so twice nowhere else.
@@ -142,4 +138,65 @@ class DeviceLostTest {
             assertTrue("${folder.name}: the count", present.getValue("driver_status_lost_times").contains("%1\$d"))
         }
     }
+
+    /**
+     * The message tells the player where the driver list is, by the words the launcher shows for it: the
+     * "Help and settings" heading (group_help) over the "Graphics driver" entry (graphics_driver, which
+     * is also the dialog's title), in this language's own strings. Not "Settings", which is another
+     * entry of that list and has no such screen.
+     */
+    @Test
+    fun theMessageNamesTheLaunchersOwnPathToTheDriverList() {
+        val layout = File("src/main/res/layout/activity_main.xml").readText()
+        val heading = layout.indexOf("@string/group_help")
+        val entry = layout.indexOf("@string/graphics_driver")
+        assertTrue("the launcher's menu has the Graphics driver entry under the Help and settings heading", heading in 0 until entry)
+        assertTrue("and no other heading between them", !layout.substring(heading + 1, entry).contains("MenuHeading"))
+        for (folder in languageFolders()) {
+            val present = resStrings(folder)
+            val group = unescaped(present.getValue("group_help"))
+            val driver = unescaped(present.getValue("graphics_driver"))
+            assertNotEquals("${folder.name}: the heading and the entry are two labels", group, driver)
+            val message = unescaped(present.getValue("device_lost_message"))
+            val path = "$group › $driver"
+            assertTrue("${folder.name}: device_lost_message names the path \"$path\" (group_help › graphics_driver of this language)", message.contains(path))
+            assertEquals("${folder.name}: one path in the message, no other \u203A", 1, message.count { it == '\u203A' })
+            // Not the neighbours: the "Settings" entry's label in front of the arrow would be the old, wrong path.
+            val before = message.substringBefore('\u203A').trimEnd()
+            assertTrue("${folder.name}: the path begins with Help and settings, not ${present.getValue("settings")}", before.endsWith(group))
+            assertTrue("${folder.name}: the path ends with Graphics driver", message.substringAfter('\u203A').trimStart().startsWith(driver))
+        }
+    }
+
+    /**
+     * The dialog shows about seven lines of a landscape phone before it scrolls: the first paragraph of the
+     * custom driver's message has to carry the driver (%1$s) and the advice (the path), and stay short
+     * enough, with a long driver name put in, to be seen without a scroll. The reason and details follow.
+     */
+    @Test
+    fun theFirstParagraphOfTheCustomDriversMessageNamesTheDriverAndTheAdvice() {
+        val longName = "PanVK Mali Bifrost and Valhall (kbase) (Mesa 27.0.0-devel-58f2c55)"
+        for (folder in languageFolders()) {
+            val present = resStrings(folder)
+            val message = unescaped(present.getValue("device_lost_message"))
+            val first = message.substringBefore("\n\n")
+            assertTrue("${folder.name}: the details come in a second paragraph", message.contains("\n\n"))
+            assertTrue("${folder.name}: the first paragraph names the driver", first.contains("%1\$s"))
+            assertTrue("${folder.name}: the first paragraph has the advice, the path", first.contains(unescaped(present.getValue("graphics_driver"))))
+            val shown = first.replace("%1\$s", longName)
+            assertTrue("${folder.name}: the first paragraph is ${shown.length} characters with a long name; at most 230 fit without a scroll", shown.length <= 230)
+        }
+    }
+
+    private fun languageFolders(): List<File> =
+        File("src/main/res").listFiles { file -> file.name == "values" || file.name.startsWith("values-") }.orEmpty()
+            .filter { File(it, "strings.xml").isFile }
+
+    private fun resStrings(folder: File): Map<String, String> {
+        val strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(folder, "strings.xml")).getElementsByTagName("string")
+        return (0 until strings.length).associate { strings.item(it).attributes.getNamedItem("name").nodeValue to strings.item(it).textContent }
+    }
+
+    /** What Android makes of a string resource's escapes. */
+    private fun unescaped(text: String) = text.replace("\\'", "'").replace("\\n", "\n")
 }

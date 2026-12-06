@@ -813,7 +813,7 @@
     <string name="graphics_check_title">此手机无法运行游戏</string>
     <string name="graphics_check_message">任何设置或其他图形驱动都无法补上游戏渲染器在这里需要的功能。这些游戏需要骁龙 865 或更高，或 Mali-G57 或更新的芯片。\n\n图形芯片：%1$s\n驱动：%2$s\n缺少：%3$s\n\n如果你认为判断有误，请点按“仍然继续”。</string>
     <string name="graphics_check_continue">仍然继续</string>
-    <string name="device_lost_message">游戏已关闭，因为图形驱动丢失了图形芯片：游戏绘制时驱动重置了芯片，此后发给它的任何内容都无法完成。\n\n当时使用的驱动是 %1$s，不是手机自带驱动。换一个驱动，或改用手机自带驱动，表现可能不同，列表见“设置 › 图形驱动”。</string>
+    <string name="device_lost_message">图形驱动 %1$s 丢失了图形芯片。\n请在“帮助与设置 › 图形驱动”中选择其他驱动，或手机自带驱动。\n\n游戏已关闭：游戏绘制时驱动重置了芯片，此后发给它的任何内容都无法完成。这不是手机自带驱动，换一个驱动，表现可能不同。</string>
     <string name="device_lost_message_own">游戏已关闭，因为图形驱动丢失了图形芯片：游戏绘制时驱动重置了芯片，此后发给它的任何内容都无法完成。\n\n当时使用的是手机自带驱动。</string>
     <string name="driver_status_lost">在这部手机的游戏中丢失了图形芯片</string>
     <string name="driver_status_lost_times">在这部手机的游戏中丢失了图形芯片（×%1$d）</string>
