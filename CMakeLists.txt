@@ -57,16 +57,19 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME kernel_memory_bo3_test COMMAND kernel_memory_bo3_test)
     set_tests_properties(kernel_memory_bo3_test PROPERTIES TIMEOUT 60)
-    mw3_runtime_test(kernel_threads_test runtime/kernel/threads.cpp runtime/kernel/objects.cpp)
-    mw3_runtime_test(kernel_objects_test runtime/kernel/objects.cpp)
-    mw3_runtime_test(kernel_files_test runtime/kernel/files.cpp runtime/kernel/volume.cpp runtime/kernel/objects.cpp
+    # kernel::Wait and kernel::Yield ask runtime/busy_waits.cpp what a wait does on this device
+    # (waits::PollYield, waits::YieldSleepUs): every test that links objects.cpp links it too.
+    set(MW2_OBJECTS_SOURCES runtime/kernel/objects.cpp runtime/busy_waits.cpp)
+    mw3_runtime_test(kernel_threads_test runtime/kernel/threads.cpp ${MW2_OBJECTS_SOURCES})
+    mw3_runtime_test(kernel_objects_test ${MW2_OBJECTS_SOURCES})
+    mw3_runtime_test(kernel_files_test runtime/kernel/files.cpp runtime/kernel/volume.cpp ${MW2_OBJECTS_SOURCES}
                      runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
     # The same as Advanced Warfare's runtimes have it: with its language
     # folders (runtime/kernel/files.cpp, LanguageName), the campaign's and
     # the multiplayer's.
     foreach(awTest aw awmp)
         add_executable(kernel_files_${awTest}_test tests/kernel_files_test.cpp runtime/kernel/files.cpp runtime/kernel/volume.cpp
-                       runtime/kernel/objects.cpp runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
+                       ${MW2_OBJECTS_SOURCES} runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
         target_include_directories(kernel_files_${awTest}_test PRIVATE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/tests/stubs")
         target_compile_definitions(kernel_files_${awTest}_test PRIVATE AW_TITLE=1)
         if(Threads_FOUND)
@@ -79,7 +82,7 @@ if(BUILD_TESTING)
     # Ghosts: built as Advanced Warfare's are, and its language packs' reads are not
     # Advanced Warfare's chatter's (GHOSTS_TITLE in runtime/kernel/files.cpp).
     add_executable(kernel_files_ghosts_test tests/kernel_files_test.cpp runtime/kernel/files.cpp runtime/kernel/volume.cpp
-                   runtime/kernel/objects.cpp runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
+                   ${MW2_OBJECTS_SOURCES} runtime/kernel/durable.cpp runtime/kernel/dirty_disc.cpp runtime/install/crypto.cpp launcher/disc.cpp)
     target_include_directories(kernel_files_ghosts_test PRIVATE "${CMAKE_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/tests/stubs")
     target_compile_definitions(kernel_files_ghosts_test PRIVATE AW_TITLE=1 GHOSTS_TITLE=1)
     if(Threads_FOUND)
@@ -104,9 +107,9 @@ if(BUILD_TESTING)
     # MW2_UNLOCK_ALL in Advanced Warfare: which rows of the stats table are put
     # in the player's inventory.
     mw3_runtime_test(aw_unlock_items_test)
-    mw3_runtime_test(kernel_dpc_test runtime/kernel/dpc.cpp runtime/kernel/objects.cpp)
-    mw3_runtime_test(kernel_xam_test runtime/kernel/xam.cpp runtime/kernel/objects.cpp runtime/kernel/dirty_disc.cpp)
-    mw3_runtime_test(kernel_sync_test runtime/kernel/sync.cpp runtime/kernel/objects.cpp)
+    mw3_runtime_test(kernel_dpc_test runtime/kernel/dpc.cpp ${MW2_OBJECTS_SOURCES})
+    mw3_runtime_test(kernel_xam_test runtime/kernel/xam.cpp ${MW2_OBJECTS_SOURCES} runtime/kernel/dirty_disc.cpp)
+    mw3_runtime_test(kernel_sync_test runtime/kernel/sync.cpp ${MW2_OBJECTS_SOURCES})
     mw3_runtime_test(kernel_input_test runtime/kernel/input.cpp runtime/console_queue.cpp)
     mw3_runtime_test(kernel_profile_test runtime/kernel/profile.cpp runtime/kernel/durable.cpp)
     add_test(NAME kernel-input-scripted COMMAND kernel_input_test scripted)
