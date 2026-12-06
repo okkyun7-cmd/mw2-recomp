@@ -109,6 +109,43 @@ int main()
                   std::to_string(scene_share::Part(600, size.level)));
     }
 
+    // The part a resolve stretches over its rectangle (scene_share::PartSpan), at 76% of the console's 1024x600
+    // scene: 778x456, the share of a column 778/1024 and of a row 456/600.
+    {
+        const float across = 778.0f / 1024.0f, down = 456.0f / 600.0f;
+        const auto cols = [&](uint32_t at, uint32_t size) {
+            return scene_share::PartSpan(at, size, 1024, 778, across, scene_share::kTileColumns);
+        };
+        const auto rows = [&](uint32_t at, uint32_t size) {
+            return scene_share::PartSpan(at, size, 600, 456, down, scene_share::kTileRows);
+        };
+        const auto same = [](scene_share::Span got, int32_t from, int32_t to, const std::string& what) {
+            Check(got.from == from && got.to == to,
+                  what + ": " + std::to_string(got.from) + ".." + std::to_string(got.to) + ", wanted " +
+                      std::to_string(from) + ".." + std::to_string(to));
+        };
+        // The scene's own resolve reaches its edge, whole or rounded up to a tile: a pixel short of the part's.
+        same(cols(0, 1024), 0, 777, "the scene's columns");
+        same(rows(0, 600), 0, 455, "the scene's rows");
+        same(rows(0, 608), 0, 455, "the scene's rows rounded up to 8");
+        same(rows(0, 615), 0, 455, "the scene's rows 15 past it: still its edge");
+        same(cols(0, 1040), 0, 777, "the scene's columns rounded up to the pitch");
+        // Past the tile a resolve rounds up to, the rectangle is of a surface taller than the scene with its
+        // pitch, the sun's shadow map (World at War: 1024 rows against 600): the share of its rows, as it was
+        // drawn in. Before, its rows ran 0..455 of the 778 drawn, stretched over 1024.
+        same(rows(0, 616), 0, 468, "a rectangle 16 rows past the scene's");
+        same(rows(0, 1024), 0, 778, "the shadow map's 1024 rows");
+        same(cols(0, 1024), 0, 777, "the shadow map's 1024 columns are the scene's width");
+        same(rows(0, 2048), 0, 1556, "two shadow maps, 2048 rows");
+        // A rectangle inside the scene is the share of it, outwards, as before.
+        same(cols(100, 200), 75, 228, "a rectangle inside the scene (columns)");
+        same(rows(100, 200), 76, 228, "a rectangle inside the scene (rows)");
+        same(rows(16, 400), 12, 317, "a rectangle that starts below the first row");
+        // Never empty.
+        same(rows(0, 0), 0, 1, "an empty rectangle");
+        same(scene_share::PartSpan(5, 1, 600, 210, 0.35f, scene_share::kTileRows), 1, 3, "one row at 35%");
+    }
+
     if (g_failures) std::printf("%d failures\n", g_failures);
     else std::printf("scene share: all checks passed\n");
     return g_failures ? 1 : 0;
