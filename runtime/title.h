@@ -1331,6 +1331,20 @@
 #define T_SV_GetClientStat        8227F8A8   // (client, index) -> value
 #define T_DATA_ScrVmFrame         0x85BB3FA4u
 #define T_SCR_OP_UnsignedShort    0x06u
+// The effects' budget (effect_limit.cpp), the campaign's below. D3D's
+// D3DDevice_GetCounter (device, counter) -> f1, the jump to sub_820DC400 the
+// title calls: counter 1 is D3DCOUNTER_FRAMESPERSECOND, the timebase's 50 MHz
+// over the ticks between the last two swaps (device+21588 over +21576, set by
+// sub_820DD058). The back end (sub_823F4810) asks it once a frame, and a
+// 3600-frame average (sub_821BD5E8) is the only other caller.
+#define T_D3D_GetCounter          820DD338
+// (share in f1): the share of the effects' elements to leave out, 0 to 1,
+// mixed a tenth into the share kept at T_DATA_EffectLimitShare; the elements'
+// draw (sub_821FCBF0) leaves out those whose number is under it.
+#define T_R_SetEffectLimit        821FEF60
+#define T_DATA_EffectLimitShare   0x82B57084u
+// What the last frame's query around the effects' draw list counted.
+#define T_DATA_EffectLimitPixels  0x85DBB9D4u
 
 #elif defined(WAW_TITLE)
 
@@ -1372,6 +1386,13 @@
 // middle of a frame; found in a two-player split screen of Nazi Zombies,
 // which stood here for good as the level began (a single view never came).
 #define T_D3D_QueryWait        82405778
+// The effects' budget (effect_limit.cpp), as in the multiplayer: the
+// back end is sub_82406C70, the average's function sub_82145560, the
+// elements' share is read in the same way.
+#define T_D3D_GetCounter       8235AFD0
+#define T_R_SetEffectLimit     82170908
+#define T_DATA_EffectLimitShare   0x828D5854u
+#define T_DATA_EffectLimitPixels  0x84C37754u
 // The job system (waw_job_wait.cpp). A worker thread (sub_8242CEA0) calls
 // T_Job_WorkerLap for ever: it clears the workers' event (sub_822410A8,
 // NtClearEvent) and takes what the 27 queues hold (sub_8242C870) until a
@@ -1576,6 +1597,13 @@
 #define T_AimAssist_UpdateInput 82167BD8   // (input, output)
 #define T_DATA_AimAssistState     T_DATA_AimStates
 #define T_AIMASSIST_FOV_SCALE     T_AIM_TURN_RATE_SCALE
+// The effects' budget (effect_limit.cpp), World at War's a title later: the
+// back end is sub_825F51E8 (its query one of two, a frame apart), the
+// average's function sub_8225E0F8, and D3D's own function sub_8213D5A0.
+#define T_D3D_GetCounter          8213E4D8
+#define T_R_SetEffectLimit        822B6EF0
+#define T_DATA_EffectLimitShare   0x82E43C50u
+#define T_DATA_EffectLimitPixels  0x84264A6Cu
 
 // Not derived for this title: the code that reads each of these checks for zero.
 #define T_DATA_DeviceTable        0u
@@ -1756,6 +1784,14 @@
 #define T_AimAssist_TurnByStick 82137E68   // (input, output)
 #define T_AIM_INPUT_PITCH_AXIS    8u
 #define T_AIM_INPUT_YAW_AXIS      20u
+
+// The effects' budget (effect_limit.cpp), as in the multiplayer: the back
+// end is sub_82593498, the average's function sub_821F33B0, D3D's own
+// sub_824ABEE8.
+#define T_D3D_GetCounter          824AC808
+#define T_R_SetEffectLimit        8222E020
+#define T_DATA_EffectLimitShare   0x82BF2710u
+#define T_DATA_EffectLimitPixels  0x83CF6CF0u
 
 // Not derived for this title: the code that reads each of these checks for zero.
 #define T_DATA_DeviceTable        0u

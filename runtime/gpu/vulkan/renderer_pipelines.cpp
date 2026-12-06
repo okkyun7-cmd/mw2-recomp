@@ -4,6 +4,7 @@
 #include "shader_build.h"
 #include "miss_budget.h"
 #include "parallel_pipelines.h"
+#include "superseded_records.h"
 #include "warmup_progress.h"
 #include "../internal.h"
 #include "../../diagnostics.h"
@@ -42,6 +43,22 @@ namespace vk::renderer::detail
         // consumer and written out by the saver thread: a push, and the
         // saver's copy, hold this.
         std::mutex g_recordedMutex;
+        // The pixel programs' names a program with the generated parameter
+        // has taken the place of (Supersede). Under g_recordedMutex.
+        vk::superseded::Names g_superseded;
+        // The vertex programs of the records that left with them; the cache
+        // is written without them unless a remaining record names one
+        // (vk::superseded::Unwritten). Under g_recordedMutex.
+        vk::superseded::Names g_supersededVertices;
+        // What the cache's file said of the superseded programs
+        // (PrewarmFromCache). Under g_recordedMutex.
+        vk::superseded::Notes g_supersededNotes;
+        bool Superseded(uint64_t pixel)
+        {
+            std::lock_guard lock(g_recordedMutex);
+            return g_superseded.contains(pixel);
+        }
+        void Supersede(uint64_t pixel, uint64_t by);
         // Set on the threads that build pipelines beside the consumer.
         thread_local bool t_warmupThread = false;
         // How many entries g.pipelines has been given, counted after each is
@@ -140,7 +157,9 @@ namespace vk::renderer::detail
     // from a draw of a program known to read such a copy (Shader::readBack),
     // or from the shader cache, which then tells the program as loaded. A
     // vertex program's is the microcode's, or that of the one built with its
-    // depth clamped (bindings::UnclippedProgram).
+    // depth clamped (bindings::UnclippedProgram). A pixel program's may also
+    // be that of the one built with the generated parameter in a temporary
+    // (bindings::ParamGenProgram), with or without the alpha test.
     const Shader* ShaderFor(shader::Type type, uint64_t hash, const uint32_t* code, size_t words)
     {
         if (!code || !words) return nullptr;
@@ -159,25 +178,34 @@ namespace vk::renderer::detail
 
         static const bool traced = diag::Flag("MW2_TRACE_SHADER_LOADS");
         if (traced)
-            LOGI("shader drawn: %s %016llX", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash);
-        uint32_t readBack = 0;
+            LOGI("shader drawn: %s %016llX%s", type == shader::Type::Pixel ? "pixel" : "vertex", (unsigned long long)hash,
+                 type == shader::Type::Pixel && Superseded(hash) ? " (superseded by the generated parameter's program)" : "");
+        uint32_t readBack = 0, paramGen = shader::kNoParamGen;
         bool untested = false;
         const uint64_t program = vk::renderer::ShaderHash(code, words);
         const bool unclipped = type == shader::Type::Vertex && hash == bindings::UnclippedProgram(program);
-        if (type != shader::Type::Pixel) readBack = 0;
-        else if (!bindings::ReadBackSlots(hash, program, readBack))
+        if (type == shader::Type::Pixel)
         {
-            // Not a name of the program with the alpha test: one without it
-            // (bindings::UntestedProgram), or of other microcode.
-            untested = bindings::ReadBackSlots(bindings::UntestedProgram(hash), program, readBack);
-            if (!untested) readBack = 0;
+            // A name of the program with the alpha test, or of the one
+            // without it (bindings::UntestedProgram).
+            const auto named = [&](uint64_t name) {
+                untested = !bindings::ReadBackSlots(name, program, readBack) &&
+                           bindings::ReadBackSlots(bindings::UntestedProgram(name), program, readBack);
+                return untested || bindings::ReadBackSlots(name, program, readBack);
+            };
+            bool known = named(hash);
+            // Or either of those with the generated parameter in a temporary.
+            for (uint32_t reg = 0; reg < 16 && !known; reg++)
+                if ((known = named(bindings::ParamGenProgram(hash, reg)))) paramGen = reg;
+            // Or of other microcode.
+            if (!known) { readBack = 0; untested = false; }
         }
         Shader entry;
-        if (readBack || untested || unclipped || !TakePrepared(hash, entry))
+        if (readBack || untested || unclipped || paramGen != shader::kNoParamGen || !TakePrepared(hash, entry))
         {
             stutters::Timed timed(stutters::kShaders);
             const auto translateStart = std::chrono::steady_clock::now();
-            entry = BuildShader(type, code, words, readBack, untested, unclipped);
+            entry = BuildShader(type, code, words, readBack, untested, unclipped, paramGen);
             const uint64_t took = uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - translateStart).count());
             g.translateMicroseconds += took;
@@ -196,12 +224,20 @@ namespace vk::renderer::detail
                 LOGI("renderer: %s program %016llX has %u vector kill(s) or predicate push(es) that name no register",
                      type == shader::Type::Vertex ? "vertex" : "pixel", (unsigned long long)hash,
                      entry.translation.unwrittenActs);
-        std::lock_guard lock(g_shadersMutex);
-        auto& stored = g.shaders.emplace(hash, std::move(entry)).first->second;
-        if (readBack) AddReadBack(program, readBack);
-        else if (const auto known = g.readBackSlots.find(hash); known != g.readBackSlots.end())
-            stored.readBack = known->second;
-        return ok ? &stored : nullptr;
+        Shader* stored = nullptr;
+        {
+            std::lock_guard lock(g_shadersMutex);
+            stored = &g.shaders.emplace(hash, std::move(entry)).first->second;
+            if (readBack) AddReadBack(program, readBack);
+            else if (const auto known = g.readBackSlots.find(hash); known != g.readBackSlots.end())
+                stored->readBack = known->second;
+        }
+        // The same microcode without the parameter is drawn by nothing from
+        // here on, and its recorded pipelines with it (Supersede). Not with
+        // the parameter switched off, whose draws are that program's.
+        if (ok && paramGen != shader::kNoParamGen && g.paramGen)
+            Supersede(bindings::ParamGenProgram(hash, paramGen), hash);
+        return ok ? stored : nullptr;
     }
 
     VkCompareOp CompareOp(uint32_t function)
@@ -730,6 +766,10 @@ namespace vk::renderer::detail
             // (warmup_progress.h), and before the caller's pause.
             progress::Settling settling(g_progress);
 
+            // One of a program the generated parameter's has taken the
+            // place of since it was queued (Supersede): nothing draws it.
+            if (warming && Superseded(item.recorded.pixelShader)) return {};
+
             {
                 std::lock_guard lock(g_pipelinesMutex);
                 if (g.pipelines.contains(key) || !g_building.insert(key).second) return {};
@@ -1052,6 +1092,51 @@ namespace vk::renderer::detail
         }
         StartWarmupScheduler();
         warmup::g_warmupCv.notify_all();
+    }
+
+    namespace
+    {
+        // The pixel program `by`, built with the generated parameter, takes
+        // the place of `pixel`, the same microcode without it
+        // (bindings::ParamGenProgram of `by`, which undoes itself): a title
+        // asks for the parameter with the program, so the pipelines a run
+        // from before the parameter recorded under `pixel` are drawn by
+        // nothing from here on. They leave the list, so the next start does
+        // not build them; the warm-up passes by the ones it has not reached
+        // (BuildTaken); and each is asked of it under the name that took its
+        // place, the same states, which the title is about to draw. Recorded
+        // again only when a draw asks for them (PipelineWhenReady). Nothing
+        // is read out of the cache for this: a title that never asks builds
+        // no such program and loses no record (superseded_records.h). On the
+        // consumer's thread, as ShaderFor is.
+        void Supersede(uint64_t pixel, uint64_t by)
+        {
+            std::vector<Recorded> dropped;
+            {
+                std::lock_guard lock(g_recordedMutex);
+                vk::superseded::Supersede(g_superseded, g.recorded, pixel, dropped);
+                vk::superseded::NoteVertices(g_supersededVertices, dropped);
+            }
+            if (dropped.empty()) return;
+            // A draw that did ask for one of them again would record it again.
+            for (const Recorded& record : dropped) g.awaited.recorded.erase(KeyOf(record));
+            NoteUnsaved();
+            {
+                std::lock_guard lock(warmup::g_warmupMutex);
+                for (const Recorded& record : dropped)
+                {
+                    warmup::g_progress.Expect();
+                    warmup::g_warmupQueue.push_back({ vk::superseded::Renamed(record, by) });
+                    warmup::g_statQueued.fetch_add(1, std::memory_order_relaxed);
+                }
+            }
+            StartWarmupScheduler();
+            warmup::g_warmupCv.notify_all();
+            LOGI("renderer: pixel program %016llX is drawn with the generated parameter: %zu recorded pipeline%s of it"
+                 " without leave%s the list and %s asked of the warm-up as %016llX",
+                 (unsigned long long)pixel, dropped.size(), dropped.size() == 1 ? "" : "s",
+                 dropped.size() == 1 ? "s" : "", dropped.size() == 1 ? "is" : "are", (unsigned long long)by);
+        }
     }
 
     // MW2_ASYNC_PIPELINES: the pipeline for a draw if it is built, and
@@ -1604,21 +1689,46 @@ namespace vk::renderer::detail
     // storage nor a megabyte of words. A shader is never taken out of
     // g.shaders before Shutdown and its words never change, so the pointers
     // stay good.
+    bool SupersededMask(uint64_t pixel, uint32_t& interpolatorMask)
+    {
+        {
+            std::lock_guard lock(g_recordedMutex);
+            const auto note = g_supersededNotes.find(pixel);
+            if (note == g_supersededNotes.end()) return false;
+            interpolatorMask = note->second;
+        }
+        std::lock_guard lock(g_shadersMutex);
+        return !g.readBackSlots.contains(pixel);
+    }
+
     void WriteShaderCache()
     {
         const char* path = ShaderCachePath();
         if (!path) return;
         std::vector<Recorded> recorded;
+        vk::superseded::Names unwritten, superseded;
+        vk::superseded::Notes loadedNotes;
         {
             std::lock_guard lock(g_recordedMutex);
             recorded = g.recorded;
+            superseded = g_superseded;
+            loadedNotes = g_supersededNotes;
+            unwritten = vk::superseded::Unwritten(g_superseded, g_supersededVertices, recorded);
         }
         if (recorded.empty()) return;
         std::vector<std::pair<uint64_t, const Shader*>> shaders;
+        std::vector<std::pair<uint64_t, uint32_t>> notes;
         {
             std::lock_guard lock(g_shadersMutex);
+            notes = vk::superseded::NotesToWrite(superseded, loadedNotes, [](uint64_t name, uint32_t& mask) {
+                const auto found = g.shaders.find(name);
+                if (found == g.shaders.end() || !found->second.module) return false;
+                mask = found->second.translation.interpolatorMask;
+                return true;
+            });
             shaders.reserve(g.shaders.size());
-            for (const auto& [hash, shader] : g.shaders) shaders.emplace_back(hash, &shader);
+            for (const auto& [hash, shader] : g.shaders)
+                if (!unwritten.contains(hash)) shaders.emplace_back(hash, &shader);
         }
         const std::string tmpPath = std::string(path) + ".tmp";
         std::FILE* file = std::fopen(tmpPath.c_str(), "wb");
@@ -1643,6 +1753,12 @@ namespace vk::renderer::detail
         }
         if (writeOk && std::fwrite(recorded.data(), sizeof(Recorded), recorded.size(), file) != recorded.size())
             writeOk = false;
+        // Nothing, for a title that never asks: the file as it always was.
+        if (writeOk)
+        {
+            const std::vector<uint8_t> bytes = vk::superseded::EncodeNotes(notes);
+            if (!bytes.empty() && std::fwrite(bytes.data(), 1, bytes.size(), file) != bytes.size()) writeOk = false;
+        }
 
         if (std::fclose(file) != 0) writeOk = false;
 
@@ -1739,7 +1855,38 @@ namespace vk::renderer::detail
         if (header[3] && std::fread(wanted.data(), sizeof(Recorded), wanted.size(), file)
                              != wanted.size())
         { std::fclose(file); return; }
+        // What follows the records: the notes of the superseded programs, in
+        // a file written with some; anything else is ignored.
+        {
+            const long at = std::ftell(file);
+            if (at > 0 && at < fileSize)
+            {
+                std::vector<uint8_t> rest(size_t(fileSize - at));
+                if (std::fread(rest.data(), 1, rest.size(), file) == rest.size())
+                {
+                    std::lock_guard lock(g_recordedMutex);
+                    vk::superseded::DecodeNotes(rest.data(), rest.size(), g_supersededNotes);
+                }
+            }
+        }
         std::fclose(file);
+
+        // Not the ones a program with the generated parameter has taken the
+        // place of (Supersede): the file's shaders are all made by now, so
+        // every such program the run that wrote it drew is known.
+        {
+            size_t superseded = 0;
+            {
+                std::lock_guard lock(g_recordedMutex);
+                superseded = vk::superseded::Drop(g_superseded, wanted, g_supersededVertices);
+            }
+            if (superseded)
+            {
+                NoteUnsaved();
+                LOGI("renderer: %zu recorded pipelines of pixel programs drawn with the generated parameter since"
+                     " are left out of the warm-up and of the list", superseded);
+            }
+        }
 
         g.prewarmWanted = uint32_t(wanted.size());
         const bool hasFastLibraries = vk::pipeline::PipelineLibraries();

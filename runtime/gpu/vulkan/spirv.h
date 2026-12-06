@@ -83,7 +83,7 @@ namespace spirv
 
     enum class BuiltIn : uint32_t
     {
-        Position = 0, PointSize = 1, FragCoord = 15, FragDepth = 22,
+        Position = 0, PointSize = 1, FragCoord = 15, FrontFacing = 17, FragDepth = 22,
         GlobalInvocationId = 28,
         VertexIndex = 42, InstanceIndex = 43, BaseVertex = 4424,
     };
