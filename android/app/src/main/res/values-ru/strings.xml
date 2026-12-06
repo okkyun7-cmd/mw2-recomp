@@ -537,6 +537,12 @@
     <string name="stats_line">%1$.0f FPS   текстуры: %2$d MB   %3$d×%4$d</string>
     <string name="run_channel">Игра запущена</string>
     <string name="run_working">Игра запущена. Если выйти из приложения, игра не закроется.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">Пауза, пока вас нет. Откройте игру, чтобы продолжить.</string>
+    <string name="run_kept_host">Ваш матч продолжается для других игроков, пока вас нет. Он закончится через %1$d мин.</string>
+    <string name="run_kept_guest">Вы остаётесь в матче, пока вас нет. Вы выйдете из него через %1$d мин.</string>
+    <string name="run_ended">Матч завершён: пока вас нет, его можно держать лишь ограниченное время. Откройте игру, чтобы продолжить.</string>
+    <string name="run_end_match">Завершить матч</string>
     <string name="edit_pick_one">Коснитесь элемента, чтобы выбрать его. Перетаскивайте, чтобы переместить, и сводите пальцы, чтобы изменить размер.</string>
     <string name="edit_selected">%1$s — перетащите, чтобы переместить, сведите пальцы, чтобы изменить размер</string>
     <string name="edit_selected_fixed">%1$s — перетащите, чтобы переместить</string>

@@ -596,6 +596,18 @@ target_link_libraries(pause-gate-test PRIVATE Threads::Threads)
 add_test(NAME pause-gate COMMAND pause-gate-test)
 set_tests_properties(pause-gate PROPERTIES TIMEOUT 60)
 
+# ---- a game away with other players in it is kept for a bound, then left ------
+# What a game does while it is not in front (runtime/away_policy.h, away.h):
+# held when nobody else is in it, kept dark for ten minutes at most when others
+# are, and then left. A hosted Advanced Warfare match was found on a Retroid
+# Pocket Flip 2 after fifteen hours behind a screen that was off.
+add_executable(away-policy-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/away_policy_test.cpp")
+target_include_directories(away-policy-test PRIVATE "${MW2_RUNTIME}")
+target_link_libraries(away-policy-test PRIVATE Threads::Threads)
+add_test(NAME away-policy COMMAND away-policy-test)
+set_tests_properties(away-policy PROPERTIES TIMEOUT 60)
+
 # ---- a flip the title waits for is not held back -----------------------------
 # While away, the blank timer stops only once the title's last swap has had the
 # blanks that flip it (runtime/gpu/blank_hold.h): Black Ops III's render thread

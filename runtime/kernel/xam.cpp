@@ -10,6 +10,7 @@
 #include "objects.h"
 #include "dirty_disc.h"
 #include "voice.h"
+#include "../away.h"
 #include "../guest.h"
 #include "../achievements.h"
 #include "../log.h"
@@ -572,6 +573,21 @@ namespace
                std::to_string(s.privateSlots) + " " + Hex(s.nonce, 8);
     }
 
+    // Whether this machine hosts a session now -- a system-link game, or a
+    // party or lobby it made -- for the app's pause (away.h): a game that hosts
+    // is in the middle of its own match, while one that only hears others is
+    // taken for a guest in somebody's. Whenever the sessions change.
+    void UpdateHosting()
+    {
+        bool hosting = false;
+        {
+            std::lock_guard g(g_sessionLock);
+            for (const auto& [object, s] : g_sessions)
+                hosting = hosting || s.systemLink || (s.flags & kHost) != 0;
+        }
+        away::NoteHosting(hosting);
+    }
+
     // The system-link game this machine hosts: the newest such session that
     // is on, from its creation (the server spawning a map) or start to its
     // end (the server shutting down, or the map ending). Told to the service
@@ -579,6 +595,7 @@ namespace
     // telling, so that two threads cannot tell it in the other order.
     void PublishHosted()
     {
+        UpdateHosting();
         auto* service = online::Get();
         if (!service) return;
         std::lock_guard a(g_advertLock);
@@ -779,6 +796,7 @@ namespace
             }
         }
         LOGI("online: session %08x migrated, this machine %s", uint32_t(words[0]), host ? "hosts it now" : "follows the new host");
+        UpdateHosting();
         PublishJoinable();
         PublishListing();
         if (uint64_t peer; !host && kernel::XnAddrPeer(info->hostAddress, peer))

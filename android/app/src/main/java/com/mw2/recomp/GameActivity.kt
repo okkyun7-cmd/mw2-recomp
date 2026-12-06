@@ -3,6 +3,7 @@ package com.mw2.recomp
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
+import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -17,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -45,6 +47,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -145,8 +148,23 @@ class GameActivity : AppCompatActivity(), NativeListener {
 
     private val pads = GamepadInput()
     private val gyro: GyroInput by lazy { GyroInput(this) }
-    // Between onResume and onPause: the gyroscope is read only then.
+    // Between onResume and onPause.
     private var inFront = false
+
+    // Away (syncAway): what the runtime was last told -- paused, and hidden,
+    // which is nobody seeing the screen rather than the controls' editor --
+    // and whether the game is seen, so that its pad, look and counters go.
+    private var toldPaused = false
+    private var toldHidden = false
+    private var seen = false
+    private val awayState = IntArray(3)
+    private val awayTick = Runnable { refreshAway(shownNow()) }
+
+    // The screen going off or on, which says what the lifecycle alone does
+    // not on every phone (Visibility).
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = syncAway()
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var vibrator: Vibrator? = null
     // The title's motor speeds as vibrations (RumbleMotor), on the main thread.
@@ -195,6 +213,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
             if (displayId != shownDisplay()?.displayId) return
             logDisplayMode()
             NativeBridge.nativeSetRefreshRate(refreshHz())
+            syncAway()
         }
     }
 
@@ -888,6 +907,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
         DisplayRate.request(window, shownDisplay(), prefs.fpsLimit)
         logDisplayMode()
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, handler)
+        ContextCompat.registerReceiver(
+            this, screenReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         handler.postDelayed({ sayDisplayHeld() }, 5000)
 
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1911,7 +1935,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
         gyro.invert = invert
         pads.invertRightX = prefs.invertPadHorizontal
         gyro.sensitivity = prefs.gyroSensitivity
-        gyro.listen(started && inFront && prefs.gyroMode != Prefs.GYRO_OFF)
+        gyro.listen(started && seen && prefs.gyroMode != Prefs.GYRO_OFF)
     }
 
     /** The menu's page for looking by touch and by the gyroscope; each row is taken as it is changed. */
@@ -2214,7 +2238,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
         applyMenuButton()
         if (editPanel == null) editPanel = EditPanel()
         editPanel?.attach()
-        NativeBridge.nativeSetPaused(true)
+        syncAway()
     }
 
     private fun endEditing(save: Boolean) {
@@ -2223,7 +2247,7 @@ class GameActivity : AppCompatActivity(), NativeListener {
         editPanel?.detach()
         applyMenuButton()
         if (save) overlay.layout.save(this)
-        NativeBridge.nativeSetPaused(false)
+        syncAway()
         goFullscreen()
     }
 
@@ -2419,7 +2443,64 @@ class GameActivity : AppCompatActivity(), NativeListener {
         inFront = true
         goFullscreen()
         if (!started) return
-        NativeBridge.nativeSetPaused(false)
+        syncAway()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        inFront = false
+        if (!started) return
+        syncAway()
+        overlay.layout.save(this)
+        // A game left in the background may be killed without another word.
+        prefs.flush()
+    }
+
+    // ---- away: whether anybody can see the game -----------------------------------------
+
+    /** Somebody sees the game: the activity is in front, the display is on and the device interactive (Visibility). */
+    private fun shownNow(): Boolean = Visibility.shown(
+        inFront,
+        try { shownDisplay()?.state } catch (_: Throwable) { null },
+        try { getSystemService(PowerManager::class.java)?.isInteractive } catch (_: Throwable) { null },
+    )
+
+    /**
+     * Tells the runtime whether anybody can see the game, and puts the app's
+     * own side right: called wherever that may have changed -- the lifecycle,
+     * the display's state, the screen going off or on, the controls' editor.
+     * Not in front, or the display off or dozing, pauses the game as before
+     * (nothing is drawn, the mixer is held and the stream paused, the title
+     * stops) unless other players are in it, which the runtime then keeps
+     * going for a time with nothing drawn (runtime/away_policy.h). The editor
+     * pauses it under the player's eyes, which is no time away.
+     */
+    private fun syncAway() {
+        if (!started) return
+        val shown = shownNow()
+        val paused = !shown || overlay.editing
+        val hidden = !shown
+        var changed = false
+        if (paused != toldPaused || hidden != toldHidden) {
+            toldPaused = paused
+            toldHidden = hidden
+            NativeBridge.nativeSetPaused(paused, hidden)
+            changed = true
+        }
+        if (shown && !seen) {
+            seen = true
+            whenShown()
+            changed = true
+        } else if (!shown && seen) {
+            seen = false
+            whenHidden()
+            changed = true
+        }
+        if (changed) refreshAway(shown)
+    }
+
+    /** The game is seen again, or for the first time. */
+    private fun whenShown() {
         // A trim while the window was away may have cut the texture cache.
         // Without this it stays cut, and every texture is uploaded again on
         // every draw for the rest of the run.
@@ -2434,14 +2515,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
         handler.post(statsTick)
     }
 
-    override fun onPause() {
-        super.onPause()
-        inFront = false
-        if (!started) return
-        // Nothing is presented while the activity is away, the mixer is
-        // muted, and the touch pad lets go of whatever was held -- a trigger
-        // stuck down through a phone call would empty a magazine into a wall.
-        NativeBridge.nativeSetPaused(true)
+    /** Nobody sees the game: nothing is presented, and the pad lets go. */
+    private fun whenHidden() {
+        // Nothing is presented while the game is away, the mixer is muted, and
+        // the touch pad lets go of whatever was held -- a trigger stuck down
+        // through a phone call would empty a magazine into a wall.
         overlay.releaseEverything()
         gyro.listen(false)
         // A vibration the game was holding stops with it.
@@ -2449,9 +2527,22 @@ class GameActivity : AppCompatActivity(), NativeListener {
         handler.removeCallbacks(rumbleTick)
         try { vibrator?.cancel() } catch (_: Throwable) {}
         handler.removeCallbacks(statsTick)
-        overlay.layout.save(this)
-        // A game left in the background may be killed without another word.
-        prefs.flush()
+    }
+
+    /**
+     * The game's notification and the phone's processor follow where the
+     * runtime says the game stands (AwayNotice): the line that says it is held
+     * or kept for others, with the minutes left and a button that ends the
+     * match, and the processor held awake for as long as it is kept and no
+     * longer.
+     */
+    private fun refreshAway(shown: Boolean) {
+        handler.removeCallbacks(awayTick)
+        if (!NativeBridge.isLoaded()) return
+        NativeBridge.nativeAway(awayState)
+        val plan = AwayNotice.plan(shown, awayState[0], awayState[1], awayState[2])
+        AwayKeep.apply(this, plan)
+        if (plan.recheckMs > 0) handler.postDelayed(awayTick, plan.recheckMs)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -2485,6 +2576,8 @@ class GameActivity : AppCompatActivity(), NativeListener {
         monitorThread = null
         handler.removeCallbacksAndMessages(null)
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        try { unregisterReceiver(screenReceiver) } catch (_: IllegalArgumentException) {}
+        AwayKeep.release()
         pads.stopListening()
         NativeBridge.listener = null
         if (started && !isChangingConfigurations) {

@@ -539,6 +539,12 @@
     <string name="stats_line">%1$.0f FPS   %2$d MB للخامات   %3$d×%4$d</string>
     <string name="run_channel">هناك لعبة قيد التشغيل</string>
     <string name="run_working">قيد التشغيل. الخروج من التطبيق لا يُنهي اللعبة.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">متوقفة مؤقتًا أثناء غيابك. افتح اللعبة للمتابعة.</string>
+    <string name="run_kept_host">تستمر مباراتك للاعبين الآخرين أثناء غيابك. تنتهي بعد %1$d دقيقة.</string>
+    <string name="run_kept_guest">ما زلت في المباراة أثناء غيابك. ستغادرها بعد %1$d دقيقة.</string>
+    <string name="run_ended">أُنهيت المباراة: لا يمكن إبقاؤها إلا لفترة محدودة أثناء غيابك. افتح اللعبة للمتابعة.</string>
+    <string name="run_end_match">إنهاء المباراة</string>
     <string name="edit_pick_one">المس عنصر تحكم لتحديده. اسحبه لتحريكه، واقرص لتغيير حجمه.</string>
     <string name="edit_selected">%1$s — اسحب للتحريك، وقرّب إصبعيك أو باعد بينهما لتغيير الحجم</string>
     <string name="edit_selected_fixed">%1$s — اسحب للتحريك</string>

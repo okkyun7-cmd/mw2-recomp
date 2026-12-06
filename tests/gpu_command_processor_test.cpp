@@ -4,6 +4,7 @@
 // memory. The Vulkan renderer and the rest of the GPU thread are replaced by
 // recording fakes; no game data, no recompiled code and no GPU are involved.
 #include "tests/fake_guest.h"
+#include "runtime/away.h"
 #include "runtime/gpu/gpu.h"
 #include "runtime/gpu/internal.h"
 #include "runtime/gpu/memory_watch.h"
@@ -59,6 +60,7 @@ namespace
     int g_lookIn = 0;
     bool g_lookFresh = true;
     void (*g_afterLook)() = nullptr;
+    std::atomic<int> g_queryBegins{ 0 }, g_queryEnds{ 0 };
 }
 
 namespace vk::renderer
@@ -81,8 +83,8 @@ namespace vk::renderer
     void Swap(uint32_t frontBuffer, void (*)(uint32_t, uint64_t)) { g_swaps.push_back(frontBuffer); }
     void BeforeCompletion() { g_completions++; }
     void Idle() { g_idles++; }
-    void BeginOcclusionQuery() {}
-    bool EndOcclusionQuery(uint32_t, uint64_t&) { return false; }
+    void BeginOcclusionQuery() { g_queryBegins++; }
+    bool EndOcclusionQuery(uint32_t, uint64_t&) { g_queryEnds++; return false; }
     void CollectOcclusionQueries(void (*)(uint32_t, uint64_t)) {}
     uint64_t CompletedSubmission() { return 0; }
 }
@@ -471,6 +473,74 @@ namespace
         assert(g_swaps.size() == swaps + 1 && g_swaps.back() == 0x12);
     }
 
+    // The pause gate closed (the app has the game away: away.h), a frame at a
+    // time: the frame in hand is drawn whole, the ones after it are let through
+    // the stream with their fences and their counts answered and their draws,
+    // resolves and swaps left out, and the first frame after the gate opens
+    // that begins after it is drawn again. The renderer is never left with
+    // half a frame, and the title never waits for an answer that is not
+    // written.
+    void AwayFrames()
+    {
+        constexpr uint32_t kRecord = 0x4A000;        // an occlusion query's end record; the begin record is 0x20 above
+        auto frame = [&](uint32_t front) {
+            Run(AutoDraw(4, 3));
+            Run({ Type3(PM4_XE_SWAP, 4), 0x53574150, front, 1280, 720 });
+        };
+        const size_t draws = g_draws.size(), swaps = g_swaps.size();
+        const int resolves = g_resolves;
+
+        // Open: a frame is drawn.
+        frame(0x21);
+        assert(g_draws.size() == draws + 1 && g_swaps.size() == swaps + 1);
+
+        // The gate closes while a frame is in hand: that frame is drawn whole,
+        // and swapped, and the one that begins after it is not.
+        away::detail::gate.Close();
+        Run(AutoDraw(4, 3));
+        assert(g_draws.size() == draws + 2);
+        Run({ Type3(PM4_XE_SWAP, 4), 0x53574150, 0x22, 1280, 720 });
+        assert(g_swaps.size() == swaps + 2 && g_swaps.back() == 0x22);
+
+        // Away: nothing is drawn, resolved or swapped, however many frames come.
+        Run({ Type0(gpu::RB_MODECONTROL, 1), uint32_t(gpu::EdramMode::Copy) });
+        for (int i = 0; i < 3; i++)
+        {
+            frame(0x30 + i);
+            Run(AutoDraw(6, 3));                       // a resolve, as the mode is Copy
+        }
+        Run({ Type0(gpu::RB_MODECONTROL, 1), uint32_t(gpu::EdramMode::ColorDepth) });
+        assert(g_draws.size() == draws + 2 && g_swaps.size() == swaps + 2 && g_resolves == resolves);
+
+        // What the title waits for is still written: a fence, and a query's
+        // count, which is zero and is written without the renderer being asked.
+        const int completions = g_completions;
+        Run({ Type3(PM4_EVENT_SHD, 3), 0, 0x4A100, 0xFEED });
+        assert(Mem(0x4A100) == 0xFEED && g_completions == completions + 1);
+        for (uint32_t word = 0; word < 16; word++) *GuestPtr<uint32_t>(VaOf(kRecord) + word * 4) = 0xFFFFFEED;
+        const int begins = g_queryBegins, ends = g_queryEnds;
+        Run({ Type0(gpu::RB_SAMPLE_COUNT_ADDR, 1), kRecord + 0x20, Type3(0x5B, 1), 0 });   // begin
+        Run({ Type0(gpu::RB_SAMPLE_COUNT_ADDR, 1), kRecord, Type3(0x5B, 1), 0 });          // end
+        auto* begin = GuestPtr<uint32_t>(VaOf(kRecord + 0x20));
+        auto* end = GuestPtr<uint32_t>(VaOf(kRecord));
+        assert(begin[4] == 0 && end[0] == 0 && end[4] == 0);
+        assert(g_queryBegins == begins && g_queryEnds == ends);
+
+        // The gate opens: the frame in hand is still not drawn -- it began away
+        // -- and the next is.
+        away::detail::gate.Open();
+        Run(AutoDraw(4, 3));
+        Run({ Type3(PM4_XE_SWAP, 4), 0x53574150, 0x40, 1280, 720 });
+        assert(g_draws.size() == draws + 2 && g_swaps.size() == swaps + 2);
+        frame(0x41);
+        assert(g_draws.size() == draws + 3 && g_swaps.size() == swaps + 3 && g_swaps.back() == 0x41);
+
+        // Drawn, a query goes to the renderer as it always did.
+        Run({ Type0(gpu::RB_SAMPLE_COUNT_ADDR, 1), kRecord + 0x20, Type3(0x5B, 1), 0 });
+        Run({ Type0(gpu::RB_SAMPLE_COUNT_ADDR, 1), kRecord, Type3(0x5B, 1), 0 });
+        assert(g_queryBegins == begins + 1 && g_queryEnds == ends + 1);
+    }
+
     void IdleAndInterrupts()
     {
         const size_t interrupts = g_interrupts.size();
@@ -808,6 +878,7 @@ int main()
     ScratchWriteBack();
     Waits();
     Predication();
+    AwayFrames();
     IdleAndInterrupts();
     IndirectBuffers();
     BadPackets();

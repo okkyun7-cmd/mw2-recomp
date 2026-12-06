@@ -645,22 +645,45 @@ keeps nothing, as nothing here keeps a skill.
 
 Android's pause holds a game where it stands ([android.md](android.md#staying-alive-in-the-background-gameservicekt)),
 and a held host is the last row above for everyone else. So a game that has
-other players in it is not held. The signal is `away::OthersHeard`
-(`runtime/away.h`, told by `runtime/kernel/net.cpp`): the title took a datagram from another copy of the
-game in the last five seconds. Every title's game traffic reaches it through
-`NetDll_recvfrom` and the online service (relay, LAN or Steam), whoever hosts
-and whoever joined: the signal is in the kernel every title shares, not in a
-title. A lobby's stream (`NetDll_recv`, Steam's lobbies) counts the same.
-Bots, the campaign, Zombies alone and a
-lobby alone send this copy nothing, and with `MW2_NETWORK=none` nothing but
-itself can reach it, so those are held. What it does not see: a player who has
-sent nothing for five seconds, and the demonware services of Advanced Warfare
-and Black Ops III, which are not other players.
+other players in it is not held at once, and not for ever. The signal is
+`away::OthersHeard` (`runtime/away.h`, told by `runtime/kernel/net.cpp`): the
+title took a datagram from another copy of the game in the last five seconds.
+Every title's game traffic reaches it through `NetDll_recvfrom` and the online
+service (relay, LAN or Steam), whoever hosts and whoever joined: the signal is
+in the kernel every title shares, not in a title. A lobby's stream
+(`NetDll_recv`, Steam's lobbies) counts the same. Bots, the campaign, Zombies
+alone and a lobby alone send this copy nothing, and with `MW2_NETWORK=none`
+nothing but itself can reach it, so those are held. What it does not see: a
+player who has sent nothing for five seconds, and the demonware services of
+Advanced Warfare and Black Ops III, which are not other players. What it
+cannot tell from a player: a stranger's System Link search on the same
+network, which a copy in a menu takes as somebody's match; that copy is kept
+dark and for the bound below, not drawn and not for ever as it once was.
 
-Kept running, the game's frames come ten a second (`away::PaceWhileAway`),
-drawn and let go unseen; its mixer and voice capture are held and the sound
-stream paused, as nobody hears them. When the others are gone (five seconds
-without a packet), the next wait or frame holds the game as an offline one.
+Whether this copy hosts is the kernel's say (`UpdateHosting` in
+`runtime/kernel/xam.cpp`: a System Link session or a Live party or lobby it
+made), and says only what the app writes in the notification (host or player).
+Kept running, the game's frames come ten a second (`away::PaceWhileAway`), not
+drawn; its mixer and voice capture are held and the sound stream paused, as
+nobody hears them. The time is `MW2_AWAY_KEEP` seconds (600) from when the
+screen was lost, whatever the mode (`runtime/away_policy.h`):
+
+| Away, and | Before the time | At the time | After it |
+| --- | --- | --- | --- |
+| nobody else heard (single player, a menu, bots, a quiet host) | held | | held |
+| a host with players, or a player in somebody's match | kept, dark | leaves the match once | held |
+| the controls' editor open, others heard | kept, no end | | |
+
+What the others see: a host that is kept answers at ten frames a second, as a
+slow host would, and a player who sends no input may be dropped by the title's
+own idle kick first (Black Ops III at about 60 s). At the time, a System Link
+host's `disconnect` ends the match for everyone as its Leave game does, and a
+client's is an ordinary leave; a Live party or private match's host is gone to
+the others, who time it out as the title does for any host that vanishes (the
+pause menu's End Game migration is the title's own and cannot be started from
+the runtime). A copy held after that hears nothing until its player is back;
+when the others are gone before the time (five seconds without a packet), the
+next wait or frame holds the game as an offline one.
 
 ## Xbox LIVE private matches
 

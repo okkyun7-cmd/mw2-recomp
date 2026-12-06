@@ -51,7 +51,8 @@ namespace gpu::detail
     // A register the command stream may never have written: then the value the
     // CPU put in the aperture.
     uint32_t RegisterOrAperture(uint32_t index);
-    // False under MW2_RENDER=0: the stream is executed and counted, nothing drawn.
+    // False under MW2_RENDER=0 and, a frame at a time, while the app has the
+    // game away (away::Dark): the stream is executed and counted, nothing drawn.
     bool Rendering();
     void WritePhysical(uint32_t physicalAddress, uint32_t value);
     void ReportCommandProcessor();

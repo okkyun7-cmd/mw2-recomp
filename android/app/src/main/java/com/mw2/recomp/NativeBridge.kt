@@ -126,7 +126,26 @@ object NativeBridge {
 
     external fun nativeSurfaceChanged(surface: Any?, width: Int, height: Int, refreshHz: Float)
     external fun nativeSurfaceDestroyed()
-    external fun nativeSetPaused(paused: Boolean)
+
+    /**
+     * The game is away ([paused]) or back. [hidden]: nobody can see the screen
+     * (another app in front, the screen off or dozing), as against the app
+     * having paused the game under the player's eyes (the controls' editor):
+     * only that starts the time the other players of a match are kept for
+     * (runtime/away_policy.h). What counts as hidden is [Visibility].
+     */
+    external fun nativeSetPaused(paused: Boolean, hidden: Boolean)
+
+    /**
+     * Where the game stands while it is away, into [out], three numbers
+     * (AwayNotice.kt): 0 playing, 1 held, 2 kept for the other players, 3
+     * left their match; then 0 nobody, 1 this copy hosts, 2 it is in another's
+     * match; then the seconds left of the time the others are kept, or -1.
+     */
+    external fun nativeAway(out: IntArray)
+
+    /** The notification's End match: the others are kept no longer, the game leaves their match. */
+    external fun nativeLeaveMatch()
     external fun nativeTrimMemory(level: Int)
 
     /** Give back what a trim took away, once the run is in front again. */

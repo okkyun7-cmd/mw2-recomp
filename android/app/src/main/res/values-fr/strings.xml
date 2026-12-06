@@ -536,6 +536,12 @@
     <string name="stats_line">%1$.0f FPS   %2$d MB de textures   %3$d×%4$d</string>
     <string name="run_channel">Un jeu est en cours</string>
     <string name="run_working">En cours. Quitter l\'app ne ferme pas le jeu.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">En pause pendant votre absence. Ouvrez le jeu pour reprendre.</string>
+    <string name="run_kept_host">Votre partie continue pour les autres joueurs pendant votre absence. Elle se termine dans %1$d min.</string>
+    <string name="run_kept_guest">Vous restez dans la partie pendant votre absence. Vous la quittez dans %1$d min.</string>
+    <string name="run_ended">La partie est terminée : elle ne peut être maintenue que pour un temps limité pendant votre absence. Ouvrez le jeu pour reprendre.</string>
+    <string name="run_end_match">Terminer la partie</string>
     <string name="edit_pick_one">Touchez une commande pour la sélectionner. Faites-la glisser pour la déplacer, pincez pour la redimensionner.</string>
     <string name="edit_selected">%1$s — faites glisser pour déplacer, pincez pour redimensionner</string>
     <string name="edit_selected_fixed">%1$s — faites glisser pour déplacer</string>

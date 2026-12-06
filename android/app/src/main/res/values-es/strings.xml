@@ -536,6 +536,12 @@
     <string name="stats_line">%1$.0f FPS   %2$d MB de texturas   %3$d×%4$d</string>
     <string name="run_channel">Hay un juego en marcha</string>
     <string name="run_working">En ejecución. Salir de la app no cierra el juego.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">En pausa mientras estás fuera. Abre el juego para continuar.</string>
+    <string name="run_kept_host">Tu partida sigue para los demás jugadores mientras estás fuera. Termina en %1$d min.</string>
+    <string name="run_kept_guest">Sigues en la partida mientras estás fuera. La dejarás en %1$d min.</string>
+    <string name="run_ended">La partida terminó: solo se puede mantener un tiempo limitado mientras estás fuera. Abre el juego para continuar.</string>
+    <string name="run_end_match">Terminar partida</string>
     <string name="edit_pick_one">Toca un control para seleccionarlo. Arrástralo para moverlo y pellizca para cambiar su tamaño.</string>
     <string name="edit_selected">%1$s: arrastra para mover, pellizca para cambiar el tamaño</string>
     <string name="edit_selected_fixed">%1$s: arrastra para mover</string>

@@ -537,6 +537,12 @@
     <string name="stats_line">%1$.0f fps   %2$d MB tekstur   %3$d×%4$d</string>
     <string name="run_channel">Gra jest uruchomiona</string>
     <string name="run_working">Gra działa. Wyjście z aplikacji nie zamyka gry.</string>
+    <!-- drafted, not reviewed by a native speaker (see values/strings.xml) -->
+    <string name="run_held">Wstrzymano, gdy cię nie ma. Otwórz grę, aby kontynuować.</string>
+    <string name="run_kept_host">Twój mecz trwa dla pozostałych graczy, gdy cię nie ma. Zakończy się za %1$d min.</string>
+    <string name="run_kept_guest">Nadal jesteś w meczu, gdy cię nie ma. Opuścisz go za %1$d min.</string>
+    <string name="run_ended">Mecz zakończono: gdy cię nie ma, można go utrzymać tylko przez ograniczony czas. Otwórz grę, aby kontynuować.</string>
+    <string name="run_end_match">Zakończ mecz</string>
     <string name="edit_pick_one">Dotknij elementu sterowania, aby go chwycić. Przeciągnij, aby przesunąć, zsuń lub rozsuń palce, aby zmienić rozmiar.</string>
     <string name="edit_selected">%1$s — przeciągnij, aby przesunąć, zsuń palce, aby zmienić rozmiar</string>
     <string name="edit_selected_fixed">%1$s — przeciągnij, aby przesunąć</string>
