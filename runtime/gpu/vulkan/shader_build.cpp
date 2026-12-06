@@ -149,7 +149,8 @@ namespace
 }
 
 vk::shaders::Built vk::shaders::Build(shader::Type type, const uint32_t* code, size_t words, bool scaled,
-                                      VkFormat depthFormat, uint32_t readBack, bool untested, bool unclipped)
+                                      VkFormat depthFormat, uint32_t readBack, bool untested, bool unclipped,
+                                      uint32_t paramGen)
 {
     const auto from = std::chrono::steady_clock::now();
     Built built;
@@ -165,7 +166,8 @@ vk::shaders::Built vk::shaders::Build(shader::Type type, const uint32_t* code, s
                                           vk::pipeline::PixelTexels()
                                               ? shader::PixelArena::Texels : shader::PixelArena::Storage,
                                           readBack, vk::pipeline::FinitePosition(), untested,
-                                          vk::pipeline::RelaxedPixels(), vk::pipeline::ImageCount(), unclipped);
+                                          vk::pipeline::RelaxedPixels(), vk::pipeline::ImageCount(), unclipped,
+                                          paramGen);
     const auto translated = std::chrono::steady_clock::now();
     g_translateMicroseconds.fetch_add(uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
         translated - from).count()), std::memory_order_relaxed);

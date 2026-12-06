@@ -44,6 +44,9 @@ namespace gpu
         RB_COLOR_MASK           = 0x2104,
         PA_CL_VPORT_XSCALE      = 0x210F,   // then YSCALE, ZSCALE and the offsets
         SQ_PROGRAM_CNTL         = 0x2180,
+        // Bits 8..15: the temporary a pixel program's generated parameter is
+        // put in, where SQ_PROGRAM_CNTL's bit 18 asks for one.
+        SQ_CONTEXT_MISC         = 0x2181,
         // The display's colour lookup table, applied by the scanout hardware.
         DC_LUT_RW_MODE          = 0x1921,   // bit 0 clear selects the 256-entry table
         DC_LUT_RW_INDEX         = 0x1922,   // which entry the next write lands in
