@@ -30,6 +30,19 @@ namespace vk::renderer::detail
         return aligned;
     }
 
+    uint32_t IndexChunk()
+    {
+        static const uint32_t chunk =
+            uint32_t(std::clamp<uint64_t>(diag::Number("MW2_DEBUG_INDEX_CHUNK", kIndexChunk >> 10), 16, kIndexChunk >> 10)) << 10;
+        return chunk;
+    }
+
+    uint32_t CutRuns()
+    {
+        static const uint32_t every = uint32_t(std::min<uint64_t>(diag::Number("MW2_DEBUG_CUT_RUNS"), 1u << 20));
+        return every;
+    }
+
     // The next `bytes` of a stream (State::Stream): straight after what it
     // handed out last, for as long as its chunk lasts.
     uint32_t AllocateFrom(State::Stream& stream, uint32_t bytes, uint32_t chunk, ArenaKind kind)
@@ -989,7 +1002,7 @@ namespace vk::renderer::detail
         }
         DrawPlace place = wide ? PlaceInTable(highest - lowest, lowest) : PlaceInTable(0, 0);
         if (place.refused) return place;
-        place.indices = AllocateFrom(g.indexStream, count * 4, kIndexChunk, kArenaIndices);
+        place.indices = AllocateFrom(g.indexStream, count * 4, IndexChunk(), kArenaIndices);
         if (place.indices == UINT32_MAX)
         {
             place.refused = kArenaFull;
@@ -1015,7 +1028,7 @@ namespace vk::renderer::detail
     {
         DrawPlace place = PlaceInTable(rectangles * 4 - 1, 0);
         if (place.refused) return place;
-        place.indices = AllocateFrom(g.indexStream, rectangles * 6 * 4, kIndexChunk, kArenaIndices);
+        place.indices = AllocateFrom(g.indexStream, rectangles * 6 * 4, IndexChunk(), kArenaIndices);
         if (place.indices == UINT32_MAX)
         {
             place.refused = kArenaFull;

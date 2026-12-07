@@ -170,6 +170,58 @@ r41p0 and Unisoc's r40p0 say `left as they were: lost (#FF0000, #FF0000); set
 again: kept (#00FFFF, #FF0000)`, Unisoc's r49p1 `kept` for both, and a driver
 without extended dynamic state (r32p0, r34p0) is not asked.
 
+The same driver draws a cutout wrong with no bind at all: one made straight
+after another draw, with nothing sent between the two, has its depth written
+where its program discards. The self-test asks that as well -- a second draw
+of the cutout's pipeline with nothing sent since the first, with the sets
+bound again, with the culling set again, with the tests set again -- and the
+K56's r41p0 says `a second draw straight after it: lost (#FF0000, #FF0000); a
+second after the sets bound again: lost (#FF0000, #FF0000); a second after the
+culling set again: kept (#00FFFF, #FF0000); a second after the tests set
+again: kept (#00FFFF, #FF0000)`. Arm's notice is about a pipeline's change,
+and there is none between those two draws. A title's own draws never follow
+each other so, and the renderer's do: a run of the title's draws that change
+no state is one hardware draw ([the recorder thread](#the-recorder-thread)),
+and where the run is cut in two -- the index stream's 1 MB chunk ends inside
+it, another call was recorded between two of its draws, a draw was skipped
+after its indices were written -- the second half is a hardware draw that
+sets nothing. The chunk ends two or three times a frame, at another draw each
+frame. Where it ended inside the grass that Call of Duty 4's lit pass begins
+with, the cards of the second half were black triangles with their blades
+drawn in them for as long as the cut stayed in that run, one to six frames
+(the card's depth kept the ground behind it out, and the clear colour
+stayed); where it ended inside the depth prepass's cutouts, the palm crowns
+had black specks. Those are the black patches of a frame or a few that a Mali
+showed on its cutouts, on grass, bushes, palm crowns and fences, in the runs
+below.
+
+So on a Mali no hardware draw is made without the depth and stencil tests
+sent since the draw before it (`MW2_STATE_AT_DRAWS`, `bind_state.h`): the
+recorder keeps what the command buffer was last sent, and a hardware draw
+that sends no tests of its own is sent the last ones again; draws without
+indices, which were the entries of one `vkCmdDrawMultiEXT`, are made a call
+each. On the K56 (6 December 2026), 240 recorded frames of The Bog (127,137
+draws a pass) replayed are the same 240 frames with the rule whatever the
+chunk (1 MB, 64 KB: `MW2_DEBUG_INDEX_CHUNK`) and in five runs; without
+it 1 of them differs at 1 MB and 60 at 64 KB (with every frame dumped, the one
+at 1 MB has 195 black pixels that the rule's frame lacks; of the 121 frames
+that differ at 64 KB over two passes, 119 have black that the rule's frame
+lacks, 108,446 pixels in all, the largest patch 5,354 pixels, the other 2
+have 134 darker pixels, and none has black that only the rule's frame has),
+and with the rule off the build signs the same 240 frames as
+the build before it. In play, four scenes of 86 to 116 s with the frames
+`MW2_FLASH_BLACK` marked and judged by eye, not blind: without the rule 2
+patches in Call of Duty 4's The Bog (86 s), 1 in Modern Warfare 3's bots
+(94 s), none in Call of Duty 4's bots (95 s) and 13 or more in Black Ops'
+bots (116 s); with it none in 112, 86, 101 and 112 s. The rule sends 77
+hardware draws a frame the tests again in The Bog's stream, six commands
+each; the frame rate with and without it is within the runs' spread (the
+phone at 58 to 87 C, the detector keeping frames: 17.9 a second with the rule
+and 17.6 without in The Bog, 18.9 and 20.0 in Call of Duty 4's bots, 15.4 and
+13.9 in Modern Warfare 3's, 7.8 and 7.2 in Black Ops'; the replay's
+consumer, 19.4 and 19.6 ms a frame with it and 19.5 without). Nothing
+changes on another vendor's chip.
+
 Primitives 1-6 map to Vulkan's point, line and triangle topologies, and 12 (line
 loop) to a line strip. 8 (rectangle list) becomes triangles `a b c a c d`, with
 a fourth vertex `v0 + v2 - v1` appended per rectangle, computed per dword as a
@@ -1095,9 +1147,12 @@ consumer says whether a draw joins the one before it (`DrawOp::joins`): it
 changes no state, its indices follow that draw's in the index stream for the
 same table, and that draw was a list of whole primitives (a strip or a fan
 would run on into the next draw's vertices). The recorder joins it if the run
-is still open. A run ends at a draw that changes any state, and at any other
-call: the recorder runs `MakeGatheredDraws` before every call not queued as
-`Joining`. `MW2_NO_MERGE=1` makes every draw a hardware draw of its own: on
+is still open. A run ends at a draw that changes any state, where the index
+stream's chunk ends, and at any other call: the recorder runs
+`SettleGatheredDraws` before every call not queued as `Joining`, which makes
+the draws held back and, on a Mali, has the next hardware draw sent the depth
+tests again ([a draw](#a-draw)). `MW2_NO_MERGE=1` makes every draw a hardware
+draw of its own: on
 the Adreno 650, S.S.D.D.'s 2,900 draws a frame are about 210 hardware draws,
 and each on its own took the frame from 24.7 ms to 35.2.
 

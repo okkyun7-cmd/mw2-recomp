@@ -62,4 +62,60 @@ namespace vk::bind_state
             bound.depthTestsValid = bound.stencilValid = bound.facesValid = bound.depthBiasValid = false;
         return true;
     }
+
+    // Every hardware draw. The rule above covers a pipeline's bind, and the
+    // same driver does the same to any draw that was not sent the depth tests
+    // since the draw before it: where its program discards, its depth is
+    // written all the same, as though the program discarded nothing. A cutout
+    // drawn so before what lies behind it leaves the clear colour there: a
+    // card of grass is a black triangle with its blades drawn in it.
+    //
+    // Such a draw is one that binds set 2 alone (its float constants) within
+    // a pipeline's draws, and one made straight after a draw with nothing
+    // sent between the two, which a run of the title's draws becomes when it
+    // is cut in two: the index stream's chunk ends inside it (every 262,144
+    // indices, two or three times a frame and at another draw each frame),
+    // another call was recorded between two of its draws, or a draw skipped
+    // after its indices were written left a gap. The K56's driver (r41p0)
+    // says so itself (selftest.cpp, the report's `bind=`): a cutout's second
+    // draw straight after its first is lost, and lost with the sets bound
+    // again between the two; with the culling or the tests sent again
+    // between them it is kept. Arm's notice 3809538 is about a pipeline's
+    // change, and there is none between these two.
+    //
+    // Call of Duty 4's The Bog on the K56: where the cut fell inside the
+    // grass that the lit pass begins with, the cards of the second half were
+    // black triangles for as long as the cut stayed in that run, one to six
+    // frames, and where it fell inside the depth prepass's cutouts the palm
+    // crowns had black specks: the black patches of a frame or a few. What
+    // was replayed and played with and without the rule, and what it showed:
+    // rendering.md, "A draw".
+    //
+    // So on a Mali no hardware draw is made without the tests sent since the
+    // draw before it: the recorder keeps what the command buffer was sent
+    // (Since) and sends a draw that is owed them the tests again, as they
+    // were last sent. MW2_STATE_AT_DRAWS=0 turns that off there, as
+    // MW2_STATE_AFTER_BIND=0 does, and nothing turns it on elsewhere; 2 sends
+    // the culling, the depth bias and the stencil reference and masks with
+    // them, 3 binds the pipeline again before those, for telling what a
+    // driver needs: the K56's frames are the same with 1, 2 and 3.
+    constexpr uint32_t AtDraws(bool setAgain, uint32_t asked) { return setAgain ? (asked < 3 ? asked : 3) : 0; }
+
+    // What a command buffer was sent since its last hardware draw, as the
+    // recorder sends it (DrawOp's call operator, renderer_draw.cpp): whether
+    // the tests came, after any bind of a pipeline, and whether it was sent
+    // them at all -- they are sent again as they were last sent, and a command
+    // buffer's first draw sends its own.
+    struct Since
+    {
+        bool tests = false, known = false;
+        // Another command buffer.
+        constexpr void Begin() { tests = known = false; }
+        // A pipeline bound; a hardware draw made.
+        constexpr void Bound() { tests = false; }
+        constexpr void Drawn() { tests = false; }
+        constexpr void Tests() { tests = known = true; }
+        // Whether a hardware draw made now is sent the tests first.
+        constexpr bool Owed(bool atDraws) const { return atDraws && known && !tests; }
+    };
 }

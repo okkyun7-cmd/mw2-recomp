@@ -1085,6 +1085,21 @@ void vk::renderer::Report()
              " %llu on their own", (unsigned long long)made.draws.load(),
              (unsigned long long)made.inRuns.load(), (unsigned long long)made.runs.load(),
              (unsigned long long)made.alone.load());
+    if (const GatheredCounts& made = Gathered(); made.bare || made.testsAgain)
+        LOGI("renderer: %llu hardware draws were begun by a draw that set nothing (a run cut in two: a chunk of the"
+             " index stream ended, another call came between, a draw was skipped); %llu hardware draws that sent no"
+             " depth or stencil tests of their own were sent the last ones again (MW2_STATE_AT_DRAWS=%u)",
+             (unsigned long long)made.bare.load(), (unsigned long long)made.testsAgain.load(), dispatch.stateAtDraws);
+    if (g.cutoutsOwed)
+        LOGI("renderer: %llu hardware draws of a cutout that writes its depth sent no tests of their own, in %llu of"
+             " %llu frames: what a Mali's driver at r38 to r44 draws whole unless they are sent again"
+             " (MW2_STATE_AT_DRAWS=%u)", (unsigned long long)g.cutoutsOwed, (unsigned long long)g.cutoutsOwedFrames,
+             (unsigned long long)g.frames, dispatch.stateAtDraws);
+    if (IndexChunk() != kIndexChunk)
+        LOGI("renderer: the index stream's chunks were %u KB (MW2_DEBUG_INDEX_CHUNK)", IndexChunk() >> 10);
+    if (CutRuns())
+        LOGI("renderer: every %uth draw that would have gone into the hardware draw before it began one of its own"
+             " (MW2_DEBUG_CUT_RUNS)", CutRuns());
     if (g.guestQueriesUnanswered)
         LOGI("renderer: %llu occlusion queries left without a count by the driver, counted as nothing",
              (unsigned long long)g.guestQueriesUnanswered);
