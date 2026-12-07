@@ -16,6 +16,8 @@
 #include "android.h"
 #include "../env.h"
 #include "../log.h"
+#include "../adreno_class.h"
+#include "uclamp.h"
 #include "../gpu/vulkan/texture_cache.h"
 #include "../gpu/vulkan/renderer.h"
 
@@ -27,6 +29,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -190,6 +193,58 @@ void android::perf::RaiseAudioPriority(int tid)
     LOGI("perf: an audio thread (%d) runs at priority %d", tid, getpriority(PRIO_PROCESS, id_t(tid)));
 }
 
+// The scheduler's utilization clamp (uClamp, kernel 5.3 and up): a per-task
+// lower and upper bound on the performance point the scheduler runs it at,
+// in 0..1024 (1024 = 100%). A thread with a high uclamp_min asks the
+// scheduler to keep its frequency up rather than letting the frame loop
+// drift onto a slow core's clock, which is meant to keep a 60 or 30 fps run
+// even on a phone that would otherwise let the hot thread's frequency fall
+// and rise with the scheduler's estimate of its load. It is the kernel's
+// own knob, asked of the calling thread by sched_setattr (uclamp.h: the
+// clamp alone, the thread's priority and cores as they were), and where the
+// kernel has no task uclamp the syscall fails (E2BIG, EINVAL or EOPNOTSUPP,
+// before anything is changed) and the run is exactly as it was.
+//
+// Opt-in (MW2_UCLAMP), and for the Adreno 6xx gen1 class it was written for
+// only (adreno_class.h): a setting that outlived the phone it was made on, or
+// a switch set by hand, does nothing on another chip, where a clamp at 85% is
+// all cost -- the game thread's clock held up, the heat and the battery with
+// it -- and nothing is known to be gained. MW2_UCLAMP=force asks for it on
+// any chip, to try a kernel. MW2_UCLAMP_MIN / MW2_UCLAMP_MAX set the bounds in
+// percent of 100.
+void android::perf::ApplyUclamp()
+{
+    if (!env::Flag("MW2_UCLAMP")) return;
+    if (!Adreno6xxGen1() && std::strcmp(env::Text("MW2_UCLAMP"), "force") != 0)
+    {
+        LOGI("perf: MW2_UCLAMP is for an Adreno 6xx gen1 (615-619) only, and this chip is \"%s\"; MW2_UCLAMP=force"
+             " asks for it anyway", AdrenoModel()[0] ? AdrenoModel() : "not an Adreno");
+        return;
+    }
+
+    uint32_t minPct = uint32_t(std::min<uint64_t>(env::Number("MW2_UCLAMP_MIN", 85), 100));
+    uint32_t maxPct = uint32_t(std::min<uint64_t>(env::Number("MW2_UCLAMP_MAX", 100), 100));
+    if (minPct > maxPct)
+    {
+        LOGW("perf: uClamp min %u is over max %u; uClamp is left alone", minPct, maxPct);
+        return;
+    }
+
+    // The syscall takes the structure's own size; pid 0 is the calling thread
+    // and the flags argument is 0 (sched_flags in the structure carries them).
+    const uclamp::SchedAttr attr = uclamp::Make(minPct, maxPct);
+    const int before = getpriority(PRIO_PROCESS, 0);
+    const long rc = syscall(__NR_sched_setattr, 0, &attr, 0);
+    if (rc != 0)
+    {
+        LOGW("perf: uClamp was not applied (errno %d): this kernel has no task uclamp (CONFIG_UCLAMP_TASK) or does"
+             " not take it from an app; the run is as it was", errno);
+        return;
+    }
+    LOGI("perf: uClamp on the game thread: min %u%%, max %u%% (util %u/%u); its priority %d, was %d", minPct, maxPct,
+         attr.utilMin, attr.utilMax, getpriority(PRIO_PROCESS, 0), before);
+}
+
 uint32_t android::perf::TotalMemoryMB() { return uint32_t(MemInfoKB("MemTotal") / 1024); }
 
 uint32_t android::perf::AvailableMemoryMB()
@@ -235,6 +290,8 @@ uint32_t android::perf::MaliCores()
 
 bool android::perf::Adreno6xx() { return std::strncmp(AdrenoModel(), "Adreno6", 7) == 0; }
 
+bool android::perf::Adreno6xxGen1() { return adreno::Gen1(AdrenoModel()); }
+
 double android::perf::AdrenoClockShare()
 {
     static const double most = [] {
@@ -265,9 +322,13 @@ void android::perf::PrewarmBudget(uint32_t& maxSync, uint32_t& deadlineMs)
 {
     std::call_once(g_cpusOnce, FindCores);
     const uint32_t totalMB = TotalMemoryMB();
-    if (totalMB >= 8000 && g_bigCoreCount >= 4) { maxSync = 40; deadlineMs = 600; }
-    else if (totalMB >= 6000)                   { maxSync = 25; deadlineMs = 400; }
-    else                                        { maxSync = 15; deadlineMs = 250; }
+    // An Adreno 6xx gen1 (615-619) keeps about a quarter of a Snapdragon
+    // 865's graphics chip: its shaders compile slower and its driver throttles
+    // sooner, so the conservative tier is the right one whatever its RAM
+    // (adreno_class.h, PrewarmTier).
+    const adreno::Prewarm tier = adreno::PrewarmTier(totalMB, g_bigCoreCount, Adreno6xxGen1());
+    maxSync = tier.maxSync;
+    deadlineMs = tier.deadlineMs;
     const uint64_t overrideMax = env::Number("MW2_PREWARM_MAX");
     const uint64_t overrideMs = env::Number("MW2_PREWARM_MS");
     if (overrideMax) maxSync = uint32_t(std::min<uint64_t>(overrideMax, 5000));

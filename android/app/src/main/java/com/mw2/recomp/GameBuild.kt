@@ -16,6 +16,9 @@ import java.nio.channels.FileChannel
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.Locale
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /**
@@ -265,10 +268,57 @@ object GameBuild {
         return digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
     }
 
-    /** Whether the player's executables are here already, each a build this app supports. */
-    fun haveExecutables(context: Context): Boolean {
+    /**
+     * The note [take] keeps beside an executable: the hash it verified, and
+     * the size and the modification time the file had then, in milliseconds.
+     */
+    internal fun sidecar(file: File) = File(file.path + ".sha")
+
+    /** Writes [sidecar] for [file], which had [size] bytes and was last written at [modified] when [hash] was taken of it. A note that cannot be written is not the disc's problem: the file is hashed again then. */
+    private fun writeSidecar(file: File, hash: String, size: Long, modified: Long) {
+        try {
+            sidecar(file).writeText("$hash $size $modified")
+        } catch (_: IOException) {
+        }
+    }
+
+    /**
+     * Whether [file] is the executable of a build [from] names. With
+     * [trustSidecar] the note [take] left is believed as long as the file is
+     * what it was when the note was made, the same size and written at the
+     * same time, and the read to hash it is spared (the screens ask whenever
+     * they open). A file that changed after, or has no note or one this does
+     * not read, is hashed as it was before notes. Without it the file is read
+     * and hashed whatever the note says: that is what the build asks, which
+     * depends on every byte of it. A file that passes gets a note, so an
+     * executable kept before there were notes is hashed once.
+     */
+    internal fun isKept(file: File, from: FromDisc, trustSidecar: Boolean): Boolean {
+        if (!file.isFile) return false
+        // Taken before the hash, so that a file written during it is not given a note for its new state.
+        val size = file.length()
+        val modified = file.lastModified()
+        if (trustSidecar) {
+            try {
+                val (hash, noted, written) = sidecar(file).readText().trim().split(" ")
+                if (size == noted.toLong() && modified == written.toLong() && hash in from.sha256) return true
+            } catch (_: Exception) {
+                // No note, or one that cannot be read: the file is hashed.
+            }
+        }
+        val hash = sha256(file)
+        if (hash !in from.sha256) return false
+        writeSidecar(file, hash, size, modified)
+        return true
+    }
+
+    /**
+     * Whether the player's executables are here already, each a build this
+     * app supports. [verify]: read every byte and hash it, whatever notes say.
+     */
+    fun haveExecutables(context: Context, verify: Boolean = false): Boolean {
         val kit = kit(context) ?: return false
-        return fromDisc(kit).all { from -> kept(context, from).let { it.isFile && sha256(it) in from.sha256 } }
+        return fromDisc(kit).all { from -> isKept(kept(context, from), from, trustSidecar = !verify) }
     }
 
     /**
@@ -290,10 +340,18 @@ object GameBuild {
     ) {
         target.parentFile?.mkdirs()
         val partial = File(target.path + ".part")
+        // The hash of what was written, verified below and noted beside it. (cykside's commit declared it inside the
+        // inner try and used it after: GameBuild.kt did not compile, "kept(...)" being the function of that name.)
+        var verified = ""
         try {
             try {
+                // The digest is taken of what is written, as it is written: the
+                // image is read once, instead of reading the kept file a second
+                // time to hash it. The bytes hashed are the raw ones, as
+                // sha256(partial) took them, so the check is the same.
+                val digest = MessageDigest.getInstance("SHA-256")
                 open(partial).use { output ->
-                    val buffer = ByteBuffer.allocate(1 shl 20)
+                    val buffer = ByteBuffer.allocate(1 shl 22)
                     var done = 0L
                     while (done < size) {
                         buffer.clear().limit(minOf(buffer.capacity().toLong(), size - done).toInt())
@@ -304,7 +362,17 @@ object GameBuild {
                         }
                         if (read <= 0) throw DiscRefusal.NotThisGame("the disc image ends inside ${title.executable}")
                         output.write(buffer.array(), 0, read)
+                        digest.update(buffer.array(), 0, read)
                         done += read
+                    }
+                }
+                verified = digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
+                if (verified !in title.sha256) {
+                    val found = XexHeader.version(partial)
+                    throw when {
+                        found == null -> DiscRefusal.NotThisGame("${title.executable} is not an Xbox 360 executable")
+                        found in title.versions -> DiscRefusal.Altered(title.executable, found)
+                        else -> DiscRefusal.UnsupportedVersion(title.executable, found, title.versions)
                     }
                 }
             } catch (refusal: DiscRefusal) {
@@ -314,15 +382,12 @@ object GameBuild {
                 if (DiscRefusal.isNoSpace(error)) throw DiscRefusal.NoSpace(needed, error)
                 throw error
             }
-            if (sha256(partial) !in title.sha256) {
-                val found = XexHeader.version(partial)
-                throw when {
-                    found == null -> DiscRefusal.NotThisGame("${title.executable} is not an Xbox 360 executable")
-                    found in title.versions -> DiscRefusal.Altered(title.executable, found)
-                    else -> DiscRefusal.UnsupportedVersion(title.executable, found, title.versions)
-                }
-            }
+            // A note left by an executable kept here before is of the file it
+            // replaces, and is gone before the new one is in place; the one
+            // written after is of this one, as it is on disc.
+            sidecar(target).delete()
             if (!partial.renameTo(target)) throw IOException("${title.executable} could not be kept")
+            writeSidecar(target, verified, target.length(), target.lastModified())
         } finally {
             partial.delete()
         }
@@ -344,7 +409,51 @@ object GameBuild {
             title to (disc.find(title.executable) ?: throw DiscRefusal.NotThisGame("${title.executable} is not on that disc image"))
         }
         val needed = places.sumOf { it.second.second }
-        for ((title, place) in places) take(keptAt(title), title, image, place.first, place.second, needed, open)
+        // The executables are copied at once: one reads from the image while
+        // another writes, and the copies of different executables overlap, so
+        // the device's read and write are busy at the same time instead of
+        // one after the other. A small pool, no more than there are
+        // executables: the copies share the image's read, and a device low
+        // on memory is not given a great many buffers to hold. One executable
+        // is copied directly: a pool for it would only add a thread.
+        if (places.size == 1) {
+            val (title, place) = places.single()
+            take(keptAt(title), title, image, place.first, place.second, needed, open)
+            return
+        }
+        val pool = Executors.newFixedThreadPool(minOf(4, places.size))
+        try {
+            val copies = places.map { (title, place) ->
+                pool.submit { take(keptAt(title), title, image, place.first, place.second, needed, open) }
+            }
+            // All are waited for, so no copy is still writing when this
+            // returns: the first that threw, in the order of [titles], is
+            // carried out, the rest have finished (each [take] clears its own
+            // .part whether it ends well or not). The copies that went well
+            // stay kept, as the ones before a refusal did when they were made
+            // one after the other.
+            var first: Throwable? = null
+            for (copy in copies) {
+                try {
+                    copy.get()
+                } catch (cause: ExecutionException) {
+                    first = first ?: (cause.cause ?: cause)
+                } catch (stopped: InterruptedException) {
+                    // Asked to stop while waiting: the copies are stopped
+                    // too and waited for, so that none writes after this.
+                    pool.shutdownNow()
+                    try {
+                        pool.awaitTermination(30, TimeUnit.SECONDS)
+                    } catch (_: InterruptedException) {
+                    }
+                    Thread.currentThread().interrupt()
+                    throw IOException("the executables were not all taken: stopped", stopped)
+                }
+            }
+            first?.let { throw it }
+        } finally {
+            pool.shutdown()
+        }
     }
 
     /** The executables out of a disc image, which is only read. Throws a [DiscRefusal] (an [IOException]) that says what went wrong. */
@@ -376,7 +485,11 @@ object GameBuild {
      * report (class and message) whatever the kind.
      */
     fun takeFromImage(context: Context, image: String): DiscRefusal? = try {
+        val began = SystemClock.elapsedRealtime()
         DiscImage.open(context, image).use { takeFromDiscImage(context, it) }
+        // For the report a bug report carries, with the build's own times.
+        logLine(context, "disc image ${DiscImage.label(context, image)}: the executables were taken and checked in " +
+            "%.1f s".format(Locale.US, (SystemClock.elapsedRealtime() - began) / 1000.0))
         null
     } catch (refusal: DiscRefusal) {
         logDiscImage(context, image, refusal)
@@ -406,10 +519,11 @@ object GameBuild {
      * memory card (DiscImage.search: the first whose executables are a
      * version this app supports is used unasked, since it is only read, and
      * remembered for Install & Play). It reads files and folders and so is
-     * not for the main thread.
+     * not for the main thread. Those kept are taken on their notes ([isKept]);
+     * the build, which depends on every byte, asks with [verify].
      */
-    fun findExecutables(context: Context): Boolean {
-        if (haveExecutables(context)) return true
+    fun findExecutables(context: Context, verify: Boolean = false): Boolean {
+        if (haveExecutables(context, verify)) return true
         val prefs = Prefs(context)
         val folder = prefs.gameDirectory
         if (Title.carried.all { it.installed(folder) }) {
@@ -966,7 +1080,7 @@ object GameBuild {
         if (titles.isEmpty()) return
 
         progress = Progress(running = true, step = Step.PREPARE)
-        if (!findExecutables(context)) throw Failure(context.getString(R.string.build_executables_missing))
+        if (!findExecutables(context, verify = true)) throw Failure(context.getString(R.string.build_executables_missing))
         titles.filter { it.fromUpdate }.forEach { makeFromUpdate(context, kit, it) }
         lap("executables")
         val toolchain = toolchain(context, kit, automatic)

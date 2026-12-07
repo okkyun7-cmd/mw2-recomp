@@ -150,6 +150,24 @@ class Prefs(context: Context) {
         set(value) = store.edit().putBoolean(KEY_MSAA, value).apply()
 
     /**
+     * The scheduler's utilization clamp on the game thread (uClamp,
+     * MW2_UCLAMP). Off by default, and shown only on an Adreno 6xx gen1, the
+     * class it was written for (FrameRates.adreno6xxGen1): a clamp is meant
+     * to keep the frame loop's frequency up instead of letting the scheduler
+     * drop it when it estimates the thread's load is light. Whether the
+     * kernel takes it is the runtime's to find out: where it has no task
+     * uclamp the syscall fails and the run is as it was. What a run is given
+     * is [uclampForRun], never this alone.
+     */
+    var uclampEnabled: Boolean
+        get() = store.getBoolean(KEY_UCLAMP, false)
+        set(value) = store.edit().putBoolean(KEY_UCLAMP, value).apply()
+
+    /** What the run is told (MW2_UCLAMP): the switch, on the class that shows it only. */
+    val uclampForRun: Boolean
+        get() = FrameRates.uclampWanted(uclampEnabled, FrameRates.adreno6xxGen1Chip)
+
+    /**
      * Modern Warfare 2, detail at distance: how many times nearer than on
      * the console a model changes to its coarser meshes, one of
      * DETAIL_BIASES (MW2_LOD_BIAS, runtime/model_detail.cpp). The console's
@@ -238,11 +256,12 @@ class Prefs(context: Context) {
 
     /**
      * Frame-rate cap (MW2_FPS_LIMIT), one of [fpsLimits]. Until the player
-     * chooses, the screen's own fastest rate (displayLimit), and the run may
+     * chooses, where a run that follows the device starts ([autoLimit]: the
+     * screen's own fastest rate, 60 on an Adreno 6xx gen1), and the run may
      * go under it by itself ([fpsFollowsDevice]).
      */
     var fpsLimit: Int
-        get() = savedLimit.let { if (it > 0) it else displayLimit }
+        get() = savedLimit.let { if (it > 0) it else autoLimit }
         set(value) {
             custom().putInt(KEY_FPS_LIMIT, value.coerceAtLeast(FrameRates.LEAST))
                 .putBoolean(KEY_CAP_FOLLOWS_SCREEN, true).apply()
@@ -264,6 +283,16 @@ class Prefs(context: Context) {
     }
 
     /**
+     * Where a run that follows the device starts (FrameRates.start): the
+     * first of [fpsSteps]. The runtime starts its governor at the first of
+     * MW2_FPS_STEPS but leaves the frame limiter at MW2_FPS_LIMIT until the
+     * governor changes it, so the two must say the same: the screen's fastest
+     * rate on every chip but an Adreno 6xx gen1, whose run starts at 60.
+     */
+    private val autoLimit: Int
+        get() = FrameRates.start(displayModes, FrameRates.adreno6xxGen1Chip)
+
+    /**
      * The rates a run that follows the device may be held to, fastest first
      * (MW2_FPS_STEPS, FrameRates.steps): the cap it starts at, and under it
      * every rate the screen has a mode for and the half of each, down to 30.
@@ -271,7 +300,7 @@ class Prefs(context: Context) {
      * for two.
      */
     val fpsSteps: List<Int>
-        get() = FrameRates.steps(displayModes)
+        get() = FrameRates.steps(displayModes, FrameRates.adreno6xxGen1Chip)
 
     /**
      * The rates of the screen's modes, slowest first (MW2_DISPLAY_MODES): what
@@ -1243,6 +1272,7 @@ class Prefs(context: Context) {
         private const val KEY_TWICE_FAILED = "bestLookingTwiceFailed."
         private const val KEY_SHARPENING = "sharpening"
         private const val KEY_MSAA = "multisampling"
+        private const val KEY_UCLAMP = "uclamp"
         private const val KEY_DETAIL_BIAS = "detailBias"
         /** As on the console, reduced, low: what the slider stops at. */
         val DETAIL_BIASES = intArrayOf(1, 2, 4)

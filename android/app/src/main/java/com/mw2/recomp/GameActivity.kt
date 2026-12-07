@@ -1451,6 +1451,11 @@ class GameActivity : AppCompatActivity(), NativeListener {
         PictureShape.forRun(prefs.pictureShape, Title.hasPictureShape).forEach { (name, value) ->
             NativeBridge.nativeSetOption(name, value)
         }
+        // The scheduler's utilization clamp on the game thread: on where the
+        // player asked, and only on the Adreno 6xx gen1 class that shows the
+        // switch (Prefs.uclampForRun); the runtime then finds out whether the
+        // kernel takes it.
+        NativeBridge.nativeSetOption("MW2_UCLAMP", if (prefs.uclampForRun) "1" else "")
         if (!prefs.depthOfField) NativeBridge.nativeSetOption("MW2_DOF", "0")
         NativeBridge.nativeSetOption("MW2_STUTTERS", "1")
         // Full synchronous precompile at boot when the player asked for it in
