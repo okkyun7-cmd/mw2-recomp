@@ -3,6 +3,7 @@
 #include <ppc_recomp_shared.h>
 #include "../pacing_trace.h"
 #include "kernel.h"
+#include "last_error.h"
 #include "objects.h"
 #include "../guest.h"
 #include "../log.h"
@@ -444,6 +445,7 @@ PPC_FUNC(__imp__NtReleaseSemaphore)
 
 PPC_FUNC(__imp__NtClose)
 {
+    kernel::NoteLastError(ctx, "NtClose");
     ctx.r3.u64 = CloseHandle(ctx.r3.u32) ? X_STATUS_SUCCESS : X_STATUS_INVALID_HANDLE;
 }
 

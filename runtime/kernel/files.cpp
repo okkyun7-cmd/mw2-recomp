@@ -12,6 +12,7 @@
 // too, read-only, and read where it lies.
 #include <ppc_recomp_shared.h>
 #include "kernel.h"
+#include "last_error.h"
 #include "dirty_disc.h"
 #include "objects.h"
 #include "volume.h"
@@ -773,6 +774,7 @@ void kernel::ReportMissingFiles()
 
 PPC_FUNC(__imp__NtCreateFile)
 {
+    kernel::NoteLastError(ctx, "NtCreateFile");
     auto* handleOut = GuestPtr<be32>(ctx.r3.u32);
     std::string name = ReadObjectName(ctx.r5.u32);
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r6.u32);
@@ -788,6 +790,7 @@ PPC_FUNC(__imp__NtCreateFile)
 
 PPC_FUNC(__imp__NtOpenFile)
 {
+    kernel::NoteLastError(ctx, "NtOpenFile");
     auto* handleOut = GuestPtr<be32>(ctx.r3.u32);
     std::string name = ReadObjectName(ctx.r5.u32);
     auto* iosb = GuestPtr<XIoStatusBlock>(ctx.r6.u32);
@@ -1000,6 +1003,7 @@ PPC_FUNC(__imp__NtQueryInformationFile)
 
 PPC_FUNC(__imp__NtQueryFullAttributesFile)
 {
+    kernel::NoteLastError(ctx, "NtQueryFullAttributesFile");
     std::string name = ReadObjectName(ctx.r3.u32);
     std::string device, relative;
     SplitDevice(name, device, relative);

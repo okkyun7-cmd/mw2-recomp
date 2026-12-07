@@ -2,6 +2,7 @@
 #include <ppc_recomp_shared.h>
 #include "../pacing_trace.h"
 #include "kernel.h"
+#include "last_error.h"
 #include "objects.h"
 #include "../guest.h"
 #include "../env.h"
@@ -399,18 +400,25 @@ PPC_FUNC(__imp__DbgPrint)
 // the runtime actually returns matter.
 PPC_FUNC(__imp__RtlNtStatusToDosError)
 {
-    uint32_t status = ctx.r3.u32;
+    const uint32_t status = ctx.r3.u32;
+    uint32_t error;
     switch (status)
     {
-    case X_STATUS_SUCCESS:                 ctx.r3.u64 = 0;    return;  // ERROR_SUCCESS
+    case X_STATUS_SUCCESS:                 error = 0;    break;  // ERROR_SUCCESS
     case X_STATUS_OBJECT_NAME_NOT_FOUND:
-    case X_STATUS_NO_SUCH_FILE:            ctx.r3.u64 = 2;    return;  // ERROR_FILE_NOT_FOUND
-    case X_STATUS_END_OF_FILE:             ctx.r3.u64 = 38;   return;  // ERROR_HANDLE_EOF
-    case X_STATUS_INVALID_PARAMETER:       ctx.r3.u64 = 87;   return;  // ERROR_INVALID_PARAMETER
-    case X_STATUS_NO_MEMORY:               ctx.r3.u64 = 8;    return;  // ERROR_NOT_ENOUGH_MEMORY
-    case X_STATUS_TIMEOUT:                 ctx.r3.u64 = 1460; return;  // ERROR_TIMEOUT
-    default:                               ctx.r3.u64 = 317;  return;  // ERROR_MR_MID_NOT_FOUND
+    case X_STATUS_NO_SUCH_FILE:            error = 2;    break;  // ERROR_FILE_NOT_FOUND
+    case X_STATUS_END_OF_FILE:             error = 38;   break;  // ERROR_HANDLE_EOF
+    case X_STATUS_INVALID_PARAMETER:       error = 87;   break;  // ERROR_INVALID_PARAMETER
+    case X_STATUS_NO_MEMORY:               error = 8;    break;  // ERROR_NOT_ENOUGH_MEMORY
+    case X_STATUS_TIMEOUT:                 error = 1460; break;  // ERROR_TIMEOUT
+    default:                               error = 317;  break;  // ERROR_MR_MID_NOT_FOUND
     }
+    // The title asks on its way to SetLastError: which failed call a thread's
+    // last error is from (MW2_TRACE_LAST_ERROR).
+    if (status && kernel::TraceLastError())
+        LOGI("last-error: thread %u turns NTSTATUS %08X into error %u (called from %s)", kernel::LastErrorThread(ctx), status,
+             error, kernel::GuestCallers(ctx).c_str());
+    ctx.r3.u64 = error;
 }
 
 // Without this every OBJECT_ATTRIBUTES the title builds carries an empty name,

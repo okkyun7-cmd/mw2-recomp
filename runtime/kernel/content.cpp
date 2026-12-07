@@ -23,6 +23,7 @@
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "kernel.h"
+#include "last_error.h"
 #include "objects.h"
 #include "volume.h"
 #include "content_route.h"
@@ -785,6 +786,7 @@ PPC_FUNC(__imp__XamContentGetDeviceData)
 // happened so it knows whether there is a save in there to read.
 PPC_FUNC(__imp__XamContentCreateEx)
 {
+    kernel::NoteLastError(ctx, "XamContentCreateEx");
     const uint32_t rootName    = ctx.r4.u32;
     const uint32_t contentData = ctx.r5.u32;
     const uint32_t flags       = ctx.r6.u32;
@@ -897,6 +899,7 @@ PPC_FUNC(__imp__XamContentCreateEx)
 
 PPC_FUNC(__imp__XamContentClose)
 {
+    kernel::NoteLastError(ctx, "XamContentClose");
     const std::string drive = GuestString(ctx.r3.u32, 32);
     if (!drive.empty())
     {
