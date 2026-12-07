@@ -13,10 +13,15 @@
 // others, it goes on. Built once for each executable, and run with the idle wait off (as the multiplayer's
 // is) and on (as the campaign's is on a phone), with laps that take no time and laps that take longer than
 // the idle wait looks at, with a queue that counts an entry and with none.
+//
+// The threads that wait for jobs they need done go round the title's wait (T_Job_Help) in the same way, and are
+// held at its first line: with a worker stopped inside a job the main thread waited for, nothing else stops them.
+// That part is also run with a job held in a yield, and a thread that waits for it.
 #include "tests/fake_guest.h"
 #include "tests/fake_crash.h"
 #include "runtime/away.h"
 #include "runtime/title.h"
+#include "runtime/kernel/objects.h"
 
 #ifdef NDEBUG
 #undef NDEBUG
@@ -38,8 +43,11 @@ namespace
 {
     using Clock = std::chrono::steady_clock;
 
-    std::atomic<uint64_t> g_laps{ 0 }, g_adds{ 0 };
+    std::atomic<uint64_t> g_laps{ 0 }, g_adds{ 0 }, g_helps{ 0 };
     std::atomic<int64_t> g_lapNs{ 0 };     // how long the title's own lap takes (it did a job, or lost its core)
+    // The job a worker has in hand when the game is held, for the wait for jobs: it is reached (In), may go on to its
+    // yield (Go) and ends there (Done). `g_never` is the predicate of a wait that nothing ends.
+    std::atomic<bool> g_jobIn{ false }, g_jobGo{ false }, g_jobDone{ false }, g_never{ false };
 }
 
 // The title's own lap and its function that puts an entry in a queue, which the hooks call as the originals.
@@ -56,9 +64,13 @@ PPC_FUNC_IMPL(GUEST_ORIG(T_Job_WorkerLap))
 
 PPC_FUNC_IMPL(GUEST_ORIG(T_Job_Add)) { g_adds.fetch_add(1); }
 
+// The title's own wait for jobs: one round of looking and helping, which its wait loop calls for ever.
+PPC_FUNC_IMPL(GUEST_ORIG(T_Job_Help)) { g_helps.fetch_add(1); }
+
 // The hooks, as the runtime defines them.
 PPC_FUNC(GUEST_FUNC(T_Job_WorkerLap));
 PPC_FUNC(GUEST_FUNC(T_Job_Add));
+PPC_FUNC(GUEST_FUNC(T_Job_Help));
 
 namespace
 {
@@ -83,6 +95,27 @@ namespace
             while (!m_stop.load()) GUEST_FUNC(T_Job_WorkerLap)(ctx, guest::Base());
         }) {}
         ~Worker() { Stop(); }
+        void Stop()
+        {
+            m_stop.store(true);
+            away::Enter(false, false, 0);       // whoever is held goes
+            if (m_thread.joinable()) m_thread.join();
+        }
+    private:
+        std::atomic<bool> m_stop{ false };
+        std::thread m_thread;
+    };
+
+    // One thread that waits for jobs: the title's wait loop (sub_8242CDC8) calls the help function for ever until its
+    // predicate says yes (`done`), with no wait, sleep or yield of its own between two calls.
+    class Waiter
+    {
+    public:
+        explicit Waiter(const std::atomic<bool>& done) : m_thread([this, &done] {
+            PPCContext ctx{};
+            while (!m_stop.load() && !done.load()) GUEST_FUNC(T_Job_Help)(ctx, guest::Base());
+        }) {}
+        ~Waiter() { Stop(); }
         void Stop()
         {
             m_stop.store(true);
@@ -191,6 +224,76 @@ int main(int argc, char** argv)
             }
             assert(g_laps.load() > at + 100 && "a kept game's worker goes round");
             assert(away::detail::gate.Waiting() == 0 && "nothing of a kept game waits at the gate");
+        }
+        Front();
+    }
+
+    // The wait for jobs (T_Job_Help). The title's wait loop, sub_8242CDC8, calls it for ever until its predicate says
+    // yes, and nothing between two calls waits, sleeps or yields. A game that is held stops a thread of the title's
+    // wherever it happens to be, and that can be inside a job (on the Thor a worker was found stopped in a yield in
+    // the middle of one, and the main thread, which waited for that job, went round at 100% of a core for the whole
+    // hold): the thread that waits must stop too.
+    for (int round = 0; round < 2; round++)
+    {
+        std::printf("-- the wait for jobs%s\n", round ? ", for a job in hand held in a yield" : "");
+        Front();
+        g_jobGo.store(false);
+        g_jobIn.store(false);
+        g_jobDone.store(false);
+        {
+            std::thread job;
+            if (round)
+                job = std::thread([] {
+                    g_jobIn.store(true);
+                    while (!g_jobGo.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    kernel::HoldWhileAway();            // a yield inside the job: held here with the game
+                    g_jobDone.store(true);
+                });
+            // Without a job to wait for, the waiter goes round until it is stopped (Stop).
+            Waiter waiter(round ? g_jobDone : g_never);
+            assert(Within([] { return g_helps.load() > 100; }) && "a thread that waits for jobs goes round in front");
+            assert(away::detail::gate.Waiting() == 0);
+            if (round) assert(Within([] { return g_jobIn.load(); }));
+
+            // Held: the job (when there is one) is stopped in its yield, and the waiter at its next call.
+            away::Enter(true, true, away::detail::SteadyNs());
+            assert(away::Current() == away::Action::Hold);
+            g_jobGo.store(true);
+            assert(Within([round] { return away::detail::gate.Waiting() == (round ? 2 : 1); }) &&
+                   "a held game holds the thread that waits for jobs");
+            const uint64_t at = g_helps.load();
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+            assert(g_helps.load() == at && "a held thread that waits for jobs goes round no more");
+            assert(!g_jobDone.load());
+
+            // Back: the job ends and the wait with it, or the waiter goes round again.
+            away::Enter(false, false, 0);
+            if (round)
+            {
+                assert(Within([] { return g_jobDone.load(); }) && "the job ends when the game is back");
+                job.join();
+            }
+            else
+                assert(Within([at] { return g_helps.load() > at + 100; }) && "a waiter goes round again when the game is back");
+            assert(Within([] { return away::detail::gate.Waiting() == 0; }));
+
+            // Kept for the others: nobody is held, the waiter goes on.
+            if (!round)
+            {
+                away::NoteHosting(true);
+                away::NoteSessions(true);
+                away::NoteOthersHeard();
+                away::Enter(true, true, away::detail::SteadyNs());
+                assert(away::Current() == away::Action::Keep);
+                const uint64_t kept = g_helps.load();
+                for (int i = 0; i < 6; i++)
+                {
+                    away::NoteOthersHeard();
+                    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+                }
+                assert(g_helps.load() > kept + 100 && "a kept game's waiter goes round");
+                assert(away::detail::gate.Waiting() == 0 && "nothing of a kept game waits at the gate");
+            }
         }
         Front();
     }
