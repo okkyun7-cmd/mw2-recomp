@@ -60,6 +60,26 @@ namespace away
     // long the title has to leave the match after that.
     constexpr double kKeepSeconds = 600.0;
     constexpr double kLeaveSeconds = 5.0;
+    // A System Link host that is made to leave sends the title's own End Game
+    // (the entry of its pause menu), which ends the match for everybody and
+    // takes the title about ten seconds on its own (the winners' screen, then
+    // the map rotation that disconnects). Its Leave has this long, at most;
+    // it is over sooner when nobody is heard any more.
+    constexpr double kEndMatchSeconds = 30.0;
+
+    // What the title is told to leave with. A title that has an End Game to
+    // send (title.h gives it a way to) and hosts a System Link match that is
+    // on sends it: a raw `disconnect` is a host that vanished, which the
+    // others' title answers by migrating the host to one of them (a Live
+    // matchmaking game's playlist chooses the next map), and a System Link
+    // game has no playlist: Modern Warfare 2's players saw the error
+    // "Playlist has no entries". Everybody else, a player or a Live party's
+    // host, leaves with `disconnect` as a player's Leave game does.
+    enum class Leaving : uint8_t { Disconnect, EndMatch };
+    constexpr Leaving LeavingAs(bool titleHasEndMatch, bool hostsSystemLinkMatch, bool matchRuns)
+    {
+        return titleHasEndMatch && hostsSystemLinkMatch && matchRuns ? Leaving::EndMatch : Leaving::Disconnect;
+    }
 
     // How recently another copy's datagram makes it "heard": many of a match's
     // or a lobby's packets come in this.

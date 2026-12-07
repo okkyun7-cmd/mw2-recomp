@@ -48,6 +48,12 @@ namespace away
         inline std::atomic<bool> leaveIssued{ false };
         // How long the others are kept (Configure; MW2_AWAY_KEEP).
         inline std::atomic<double> keepSeconds{ kKeepSeconds };
+        // How long the title has to leave once the time is over: kLeaveSeconds,
+        // or longer for a leave that is an End Game (LeaveTakes); Enter puts it
+        // back when the spell is over.
+        inline std::atomic<double> leaveSeconds{ kLeaveSeconds };
+        // The kernel's say that this copy hosts a System Link match that is on (NoteSystemLinkMatch).
+        inline std::atomic<bool> systemLinkMatch{ false };
         // What leaving the match is, which the runtime sets (away.cpp).
         inline std::atomic<void (*)()> leaveAction{ nullptr };
         // The kernel's say that this copy is in a session at all, made or joined (NoteSessions).
@@ -109,6 +115,18 @@ namespace away
     // Hosting is a session too, whatever order the kernel tells them in.
     inline bool HasSession() { return detail::inSession.load(std::memory_order_relaxed) || Hosting(); }
 
+    // The kernel's say whether this copy hosts a System Link match that is on:
+    // the session the game made when its server spawned a map, until the
+    // server shut down (kernel/xam.cpp). A lobby is not one, and neither is a
+    // Live party's or private match's session.
+    inline void NoteSystemLinkMatch(bool on) { detail::systemLinkMatch.store(on, std::memory_order_relaxed); }
+    inline bool SystemLinkMatch() { return detail::systemLinkMatch.load(std::memory_order_relaxed); }
+
+    // The leave the title is told takes this long, at most, to be done: the
+    // Leave stays this long from the time being over (a leave that is an End
+    // Game, away_policy.h's LeavingAs). Enter puts it back when the spell is over.
+    inline void LeaveTakes(double seconds) { detail::leaveSeconds.store(seconds, std::memory_order_relaxed); }
+
     // Other players are in this game with the player: a game held while they
     // play is a host gone or a player timed out, and their match ends with
     // it. Five seconds is many of a match's or a lobby's packets.
@@ -125,7 +143,8 @@ namespace away
         in.mode = ModeOf(Hosting(), HasSession());
         if (in.hidden)
             in.hiddenFor = double(nowNs - detail::hiddenSinceNs.load(std::memory_order_relaxed)) / 1e9;
-        return Decide(in, Limits{ detail::keepSeconds.load(std::memory_order_relaxed), kLeaveSeconds });
+        return Decide(in, Limits{ detail::keepSeconds.load(std::memory_order_relaxed),
+                                  detail::leaveSeconds.load(std::memory_order_relaxed) });
     }
     inline Action Current() { return Resolve(detail::SteadyNs()); }
 
@@ -241,6 +260,7 @@ namespace away
             // he came back to. It goes with the spell it was meant for.
             if (detail::leaveIssued.exchange(false, std::memory_order_relaxed))
                 if (auto* cancel = detail::cancelAction.load(std::memory_order_relaxed)) cancel();
+            detail::leaveSeconds.store(kLeaveSeconds, std::memory_order_relaxed);
         }
         if (paused) detail::gate.Close();
         else detail::gate.Open();

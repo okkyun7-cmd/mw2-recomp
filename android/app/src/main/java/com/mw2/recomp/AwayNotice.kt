@@ -33,8 +33,12 @@ object AwayNotice {
     /** How often a game that is kept is looked at again: it may be held or have left by then. */
     const val RECHECK_MS = 10_000L
 
-    /** What is left of the lock once the game has been told to leave the match: the leave is a few seconds of its frames (runtime/away_policy.h). */
-    const val LEAVE_MS = 10_000L
+    /**
+     * What is left of the lock once the game has been told to leave the match: the leave is a few seconds of its
+     * frames, or about ten for a System Link host's End Game, which the runtime gives 30 s at most
+     * (runtime/away_policy.h, kEndMatchSeconds).
+     */
+    const val LEAVE_MS = 30_000L
 
     /** Which line the notification says. */
     enum class Line { RUNNING, HELD, KEPT_HOST, KEPT_GUEST, ENDED }

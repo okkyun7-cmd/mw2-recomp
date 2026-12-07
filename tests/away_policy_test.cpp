@@ -64,6 +64,8 @@ namespace
         away::NoteHosting(false);
         away::NoteSessions(false);
         away::detail::keepSeconds.store(away::kKeepSeconds);
+        away::detail::leaveSeconds.store(away::kLeaveSeconds);
+        away::NoteSystemLinkMatch(false);
         away::detail::leaveAction.store(&CountLeave);
         away::detail::cancelAction.store(&CountCancel);
         g_left = 0;
@@ -435,6 +437,71 @@ namespace
         mixer.join();
     }
 
+    // ---- the leave of a System Link host is the title's End Game ----------------------------
+    // Modern Warfare 2's joiner saw "Playlist has no entries" when its host left by a raw
+    // `disconnect` (the others' title migrates the host and a System Link game has no playlist);
+    // End Game ends the match for everybody and the joiner reads the match summary. Which leave a
+    // copy sends is this table; away.cpp makes the text.
+    void OnlyASystemLinkHostOfARunningMatchSendsEndGame()
+    {
+        using away::Leaving;
+        // a title with an End Game, a System Link match that is on, a server joined
+        assert(away::LeavingAs(true, true, true) == Leaving::EndMatch);
+        // a lobby (no match on), a Live party's or private match's host, a player: `disconnect`
+        assert(away::LeavingAs(true, false, true) == Leaving::Disconnect);
+        assert(away::LeavingAs(true, true, false) == Leaving::Disconnect);
+        assert(away::LeavingAs(true, false, false) == Leaving::Disconnect);
+        // a title that has no End Game to send leaves as it always did, whatever it hosts
+        for (bool link : { false, true })
+            for (bool runs : { false, true })
+                assert(away::LeavingAs(false, link, runs) == Leaving::Disconnect);
+        static_assert(away::kEndMatchSeconds > 10.0 && away::kEndMatchSeconds >= 3 * away::kLeaveSeconds,
+                      "the End Game's winners' screen and map rotation took 10 s on the PC");
+    }
+
+    void ASystemLinkMatchIsToldByTheKernel()
+    {
+        Reset();
+        assert(!away::SystemLinkMatch());
+        away::NoteSystemLinkMatch(true);
+        assert(away::SystemLinkMatch());
+        away::NoteSystemLinkMatch(false);
+        assert(!away::SystemLinkMatch());
+    }
+
+    void AnEndGameHasLongerToLeaveAndASpellOverPutsItBack()
+    {
+        Reset();
+        away::NoteHosting(true);
+        away::NoteSystemLinkMatch(true);
+        const int64_t t0 = away::detail::SteadyNs();
+        Heard(t0);
+        away::Enter(true, true, t0);
+        // 5 s after the bound a plain leave is over (the table above) ...
+        Heard(At(t0, kKeep + kLeave));
+        assert(away::Resolve(At(t0, kKeep + kLeave)) == Action::Hold);
+        // ... the leave that is End Game is told how long it takes, and the title keeps going for that long
+        away::LeaveTakes(away::kEndMatchSeconds);
+        for (double s : { kKeep, kKeep + kLeave, kKeep + 10.0, kKeep + away::kEndMatchSeconds - 0.001 })
+        {
+            Heard(At(t0, s));
+            assert(away::Resolve(At(t0, s)) == Action::Leave);
+            assert(!away::WaitWhilePaused());                 // not held: the title goes on and does it
+        }
+        Heard(At(t0, kKeep + away::kEndMatchSeconds));
+        assert(away::Resolve(At(t0, kKeep + away::kEndMatchSeconds)) == Action::Hold);
+        // The others went quiet once the match was over (the title disconnected): held at once, not at the end of the time
+        Heard(At(t0, kKeep + 12.0));
+        assert(away::Resolve(At(t0, kKeep + 20.0)) == Action::Hold);   // the last datagram is 8 s old
+        // The player is back: the next spell has the ordinary time again.
+        away::Enter(false, false, At(t0, 7200));
+        assert(away::detail::leaveSeconds.load() == away::kLeaveSeconds);
+        Heard(At(t0, 7201));
+        away::Enter(true, true, At(t0, 7201));
+        Heard(At(t0, 7201 + kKeep + kLeave));
+        assert(away::Resolve(At(t0, 7201 + kKeep + kLeave)) == Action::Hold);
+    }
+
     void EachWayOfLeavingTheFrontStartsTheTimeOnce()
     {
         Reset();
@@ -474,6 +541,9 @@ int main()
     EachWayOfLeavingTheFrontStartsTheTimeOnce();
     AMenuThatHearsStrangersIsHeldNotKept();
     AReturnTakesBackALeaveTheTitleHasNotRun();
+    OnlyASystemLinkHostOfARunningMatchSendsEndGame();
+    ASystemLinkMatchIsToldByTheKernel();
+    AnEndGameHasLongerToLeaveAndASpellOverPutsItBack();
     std::puts("away-policy-test ok");
     std::fflush(stdout);
     return 0;

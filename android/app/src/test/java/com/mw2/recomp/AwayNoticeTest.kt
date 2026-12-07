@@ -98,6 +98,9 @@ class AwayNoticeTest {
         assertEquals(AwayNotice.Lock.SHORTEN, p.lock)
         assertEquals(AwayNotice.LEAVE_MS, p.lockMs)
         assertTrue(p.lockMs <= AwayNotice.MARGIN_MS)
+        // A System Link host of Modern Warfare 2's match leaves with End Game, which the runtime gives 30 s
+        // (away_policy.h's kEndMatchSeconds): the processor stays awake that long, not 10 s.
+        assertTrue(p.lockMs >= 30_000L)
         assertEquals(0L, p.recheckMs)
     }
 

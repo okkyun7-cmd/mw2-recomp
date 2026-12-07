@@ -682,12 +682,21 @@ screen was lost, whatever the mode (`runtime/away_policy.h`):
 
 What the others see: a host that is kept answers at ten frames a second, as a
 slow host would, and a player who sends no input may be dropped by the title's
-own idle kick first (Black Ops III at about 60 s). At the time, a System Link
-host's `disconnect` ends the match for everyone as its Leave game does, and a
-client's is an ordinary leave; a Live party or private match's host is gone to
-the others, who time it out as the title does for any host that vanishes (the
-pause menu's End Game migration is the title's own and cannot be started from
-the runtime). A copy held after that hears nothing until its player is back;
+own idle kick first (Black Ops III at about 60 s). At the time, a client's
+`disconnect` is an ordinary leave. A System Link host of Modern Warfare 2's
+match sends the title's own End Game (`cmd mr <server id> -1 endround`, the
+menu response of its pause menu's End Game: `runtime/away.cpp`,
+`away_policy.h`'s `LeavingAs`): the match ends for everybody, the others read
+the match summary, and the title disconnects by itself about ten seconds later;
+the Leave lasts up to 30 s for that and is over when nobody is heard any more.
+A raw `disconnect` of that host was the host vanishing: the title's players
+choose a new host among themselves and Modern Warfare 2's System Link has no
+playlist to choose the next map from, so they read the error "Playlist has no
+entries". Every other title's System Link host still sends `disconnect`
+(Modern Warfare 3's players read "Host has left the game"), and so does a Live
+party or private match's host, whom the others time out or migrate from as the
+title does for any host that vanishes. A copy held after that hears nothing
+until its player is back;
 when the others are gone before the time (five seconds without a packet), the
 next wait or frame holds the game as an offline one.
 
