@@ -288,9 +288,11 @@ namespace android::perf
     // they do is short, and late it is heard.
     void RaiseAudioPriority(int tid = 0);
     // The scheduler's utilization clamp (uClamp) on the calling thread, as
-    // sched_setattr asks it: MW2_UCLAMP opts in, MW2_UCLAMP_MIN/MAX set the
-    // bounds in percent. Where the kernel has no task uclamp the syscall
-    // fails and the run is unchanged.
+    // sched_setattr asks it (android/uclamp.h: the clamp alone, the thread's
+    // nice value and policy kept): MW2_UCLAMP opts in, for an Adreno 6xx
+    // gen1 only unless it says "force", and MW2_UCLAMP_MIN/MAX set the bounds
+    // in percent. Where the kernel has no task uclamp the syscall fails and
+    // the run is unchanged.
     void ApplyUclamp();
     // How much RAM the device has, in MB, and how much is free right now.
     uint32_t TotalMemoryMB();

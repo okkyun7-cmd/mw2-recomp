@@ -129,27 +129,28 @@ namespace vk::renderer::detail
         // while the chip is still half a frame and more behind at that (the
         // one measured, a Mali-G57 with one shader core, takes four frames'
         // time over Call of Duty 4's at 58%). An Adreno 6xx gen1 (615-619,
-        // a quarter of a Snapdragon 865's graphics chip) goes to 50%: its
-        // heaviest views are 25 to 35 ms of the chip at 58%, near the whole
-        // of a 30 fps frame's time, so the further step is what keeps them
-        // even (docs/drafts/older-hardware.md). A ceiling below that is the
+        // a quarter of a Snapdragon 865's graphics chip, adreno_class.h) is
+        // given the 50% step as well: its heaviest views are put at 25 to 35
+        // ms of the chip at 58% (docs/drafts/older-hardware.md, an estimate),
+        // near the whole of a 30 fps frame's time. Like the steps below 58
+        // everywhere, it is used only where the chip is half a frame and more
+        // behind (SceneFrame), and the rate's rule still reads the usual
+        // shares' last as the floor (SceneNow). A ceiling below that is the
         // floor as well (scene_share::Plan): the scene the player asked for
         // is not drawn smaller than that under load.
         {
             constexpr uint32_t kArm = 0x13B5;
             VkPhysicalDeviceProperties device{};
             vkGetPhysicalDeviceProperties(g.physical, &device);
+            bool adrenoGen1 = false;
+#ifdef MW2_ANDROID
+            adrenoGen1 = android::perf::Adreno6xxGen1();
+#endif
             // Not under a small chip's frame (render::kSmallFrame), whose
             // scene is smaller to begin with: 58% of it is the pixels 42%
             // of the console's is.
-            uint64_t defaultFloor = 58;
-#ifdef MW2_ANDROID
-            if (android::perf::Adreno6xxGen1()) defaultFloor = 50;
-            else if (device.vendorID == kArm && frame != render::kSmallFrame) defaultFloor = 42;
-#else
-            if (device.vendorID == kArm && frame != render::kSmallFrame) defaultFloor = 42;
-#endif
-            const uint64_t floor = env::Number("MW2_SCENE_FLOOR", defaultFloor);
+            const uint64_t floor = env::Number("MW2_SCENE_FLOOR",
+                scene_share::DefaultFloor(adrenoGen1, device.vendorID == kArm, frame == render::kSmallFrame));
             const scene_share::Steps steps = scene_share::Plan(floor, uint32_t(std::min<uint64_t>(ceiling, 100)));
             scene.levels = steps.levels;
             scene.top = steps.top;

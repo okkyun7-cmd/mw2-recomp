@@ -468,6 +468,16 @@ add_executable(scene-share-test
 target_include_directories(scene-share-test PRIVATE "${MW2_RUNTIME}")
 add_test(NAME scene-share COMMAND scene-share-test)
 
+# The Adreno 6xx gen1 class (runtime/adreno_class.h: 615 to 619) over the chip
+# names a kernel gives, and what only it is given: the shader budget the start
+# compiles, the scene's floor, and the bytes the scheduler's utilization clamp
+# is asked for with (runtime/android/uclamp.h). Against an Adreno 650, a 740
+# and a Mali, which are left as they were.
+add_executable(adreno-class-test
+    "${CMAKE_CURRENT_SOURCE_DIR}/adreno_class_test.cpp")
+target_include_directories(adreno-class-test PRIVATE "${MW2_RUNTIME}")
+add_test(NAME adreno-class COMMAND adreno-class-test)
+
 # What paces a frame-rate limit (runtime/frame_rate.h): the console's blank
 # at 60, 30 and 20, the display at its own rate, the limiter for the rest.
 add_executable(frame-rate-test
