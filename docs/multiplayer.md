@@ -670,8 +670,12 @@ Whether this copy hosts is the kernel's say too (a System Link session or a
 Live party or lobby it made), and says only what the app writes in the
 notification (host or player).
 Kept running, the game's frames come ten a second (`away::PaceWhileAway`), not
-drawn; its mixer and voice capture are held and the sound stream paused, as
-nobody hears them. The time is `MW2_AWAY_KEEP` seconds (600) from when the
+drawn; its voice capture is held and the sound stream paused, as nobody hears
+them, but its mixer goes on at its own pace and its frames are dropped (the
+title's sound engine gives a sound's state back only by being mixed: Black Ops'
+pool of 222 voice states ran dry 13 s into a kept match when the mixer stood
+still, `Com_Error` "ran out of voice states"; `MW2_TRACE_VOICES=1` says the
+count once a second). The time is `MW2_AWAY_KEEP` seconds (600) from when the
 screen was lost, whatever the mode (`runtime/away_policy.h`):
 
 | Away, and | Before the time | At the time | After it |

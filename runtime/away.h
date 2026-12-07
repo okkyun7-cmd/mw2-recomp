@@ -199,6 +199,17 @@ namespace away
         return detail::gate.Wait();
     }
 
+    // The sound mixer's wait: it stops with the title and goes on with it. A
+    // game kept for the others (Keep, Leave) goes on, so its mixer does: the
+    // title's sound engine gives a sound's voice state back only by being
+    // mixed (Black Ops: the mixing thread mixes six blocks ahead, then waits for
+    // the callback to take one, and retires finished sounds between blocks), and
+    // a mixer held while the title started sounds ran the pool of 222 dry 13 s
+    // into a kept match (Com_Error "ran out of voice states"). Nobody hears
+    // those frames: the sink drops them (apu/audio.cpp). The voice capture is
+    // another matter (kernel/voice.cpp): it asks for evenOnline.
+    inline bool MixerWaitWhilePaused() { return WaitWhilePaused(); }
+
     // Away and not held (Keep, Leave): a game kept running for the others has
     // nobody to draw for, and ten frames a second keep its simulation and its
     // packets going with a fraction of the work of play. The first frame of
