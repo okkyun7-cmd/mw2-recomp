@@ -1558,6 +1558,12 @@
 #define T_JQ_BATCH_COUNTER     0x14u
 #define T_JQ_BATCH_VALUE       0x18u
 
+// The sound engine's pool of voice states (sub_824A9A38 takes one, a 180-byte
+// entry of 222, or says "ran out of voice states" through T_Com_Error): the
+// guest address of the count in use.
+#define T_VOICE_STATES_IN_USE  0x827A6230u
+#define T_VOICE_STATES         222
+
 // the D3D9 library (XDK 11626, the link-time-optimised build). The one caller
 // of VdSwap.
 #define T_D3D_Present          82145CC8
@@ -1721,6 +1727,11 @@
 #define T_JQ_BATCH_MODULE      0x0Cu
 #define T_JQ_BATCH_COUNTER     0x14u
 #define T_JQ_BATCH_VALUE       0x18u
+
+// The sound engine's pool of voice states (sub_82464810 here): the guest
+// address of the count in use.
+#define T_VOICE_STATES_IN_USE  0x82733930u
+#define T_VOICE_STATES         222
 
 // the D3D9 library (XDK 11626), not the link-time-optimised build in this
 // executable. The one caller of VdSwap.

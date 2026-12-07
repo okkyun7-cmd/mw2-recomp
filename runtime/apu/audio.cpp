@@ -18,6 +18,7 @@
 #include "../platform.h"
 #include "../kernel/kernel.h"
 #include "../kernel/voice.h"
+#include "../title.h"
 
 #ifdef MW2_USE_SDL
 #include <SDL3/SDL.h>
@@ -328,12 +329,14 @@ namespace
 #endif
         for (;;)
         {
-            // The game is away: no frame is mixed until it is back. The
-            // title's callback is guest code a frame, and with the title
-            // held at its frame (VdSwap) it would be the run's last work
-            // (away::WaitWhilePaused). The frames due meanwhile are not
+            // The game is away and held: no frame is mixed until it is
+            // back. The title's callback is guest code a frame, and with the
+            // title held at its frame (VdSwap) it would be the run's last
+            // work (away::WaitWhilePaused). The frames due meanwhile are not
             // owed: the clock catches up below, as after a stopped process.
-            away::WaitWhilePaused(/*evenOnline=*/true);
+            // Kept for the others, the title goes on and so does its mixer,
+            // unheard (SubmitFrame; away::MixerWaitWhilePaused says why).
+            away::MixerWaitWhilePaused();
             uint32_t callback = 0, context = 0;
             {
                 std::unique_lock<std::mutex> guard(g_lock);
@@ -424,10 +427,33 @@ namespace
         }
     }
 
+#ifdef T_VOICE_STATES_IN_USE
+    // MW2_TRACE_VOICES=1: once a second while the game is away, how many of the title's voice states are in use and how many
+    // mixer callbacks were made in that second (a kept game's mixer makes 188; held, none).
+    void VoiceProbe()
+    {
+        uint64_t lastCallbacks = 0;
+        for (;;)
+        {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            const uint32_t used = __builtin_bswap32(*reinterpret_cast<volatile uint32_t*>(guest::Base() + T_VOICE_STATES_IN_USE));
+            const uint64_t callbacks = g_callbacks.load();
+            if (away::Paused())
+                LOGI("voices: %u of %u voice states in use while the game is away (%s); %llu mixer callbacks in the last second", used,
+                     unsigned(T_VOICE_STATES), away::Current() == away::Action::Hold ? "held" : "kept", (unsigned long long)(callbacks - lastCallbacks));
+            lastCallbacks = callbacks;
+        }
+    }
+#endif
+
     void EnsureWorker()
     {
         if (g_workerStarted) return;
         g_workerStarted = true;
+#ifdef T_VOICE_STATES_IN_USE
+        if (diag::Flag("MW2_TRACE_VOICES"))
+            platform::StartThread([](void*) { VoiceProbe(); }, nullptr, 256u * 1024u, "voice probe");
+#endif
         // The mixer callback is guest code and runs on this thread, so the
         // thread needs a host stack the guest's frames fit in (platform.h).
         if (!platform::StartThread([](void*) { WorkerMain(); }, nullptr,
@@ -495,6 +521,11 @@ void apu::audio::SubmitFrame(uint32_t handle, uint32_t samplesGuestAddress)
     if ((handle & 0xFFFF0000u) != kHandleTag || i >= kMaxClients || !samplesGuestAddress) return;
     g_frames++;
     Dump(samplesGuestAddress);
+    // The game is away and kept going: nobody hears it. The sink's stream is
+    // paused (android::audio::SetPaused), so the frame would sit in its ring
+    // until the ring is full; it is dropped here, and the mixer's frame was
+    // mixed for the title's state alone (WorkerMain).
+    if (away::Paused()) { g_dropped++; return; }
     if (movies::On())
     {
         double queuedMs = QueuedFrames() * (kSamplesPerChannel * 1000.0 / kFrequency), deviceMs = -1.0;

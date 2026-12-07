@@ -414,10 +414,45 @@ namespace
         assert(g_left == 1);
     }
 
-    void TheMixerIsHeldEvenWithPlayersInTheGame()
+    void TheMixerGoesOnWhilePlayersAreKept()
     {
-        // Nobody hears a mixer that is kept going: it is held while the frames
-        // are, for the others' sake, let through.
+        // The mixer is the title's own clock for its sounds: Black Ops' mixing
+        // thread waits for each frame to be taken and gives a sound's voice
+        // state back only by mixing on, so a mixer held while the title went
+        // on for the others ran the pool of 222 dry in 13 s (Com_Error "ran out
+        // of voice states"). It waits for what the title waits for
+        // (away::MixerWaitWhilePaused); nobody hears it either way
+        // (audio.cpp's SubmitFrame drops its frames).
+        Reset();
+        away::NoteHosting(true);
+        const int64_t t0 = away::detail::SteadyNs();
+        Heard(t0);
+        away::Enter(true, true, t0);
+        Heard(away::detail::SteadyNs());
+        assert(away::Current() == away::Action::Keep);
+        assert(!away::WaitWhilePaused());      // the frame loop goes on, and the mixer with it
+        assert(!away::MixerWaitWhilePaused());
+        assert(away::detail::gate.Waiting() == 0);
+        // Held (the others gone): the mixer stops with the title and goes on from where it stood.
+        Reset();
+        away::Enter(true, true, away::detail::SteadyNs());
+        assert(away::Current() == away::Action::Hold);
+        std::atomic<bool> done{ false };
+        std::thread mixer([&] {
+            away::MixerWaitWhilePaused();
+            done = true;
+        });
+        assert(Within([] { return away::detail::gate.Waiting() == 1; }));
+        assert(!done);
+        away::Enter(false, false, away::detail::SteadyNs());
+        assert(Within([&] { return done.load(); }));
+        mixer.join();
+    }
+
+    void TheVoiceCaptureIsHeldEvenWithPlayersInTheGame()
+    {
+        // Nothing is captured or sent while the game is away, kept or not
+        // (kernel/voice.cpp PumpMain asks for evenOnline).
         Reset();
         away::NoteHosting(true);
         const int64_t t0 = away::detail::SteadyNs();
@@ -426,7 +461,7 @@ namespace
         Heard(away::detail::SteadyNs());
         assert(!away::WaitWhilePaused());      // the frame loop goes on
         std::atomic<bool> done{ false };
-        std::thread mixer([&] {
+        std::thread capture([&] {
             away::WaitWhilePaused(true);
             done = true;
         });
@@ -434,7 +469,7 @@ namespace
         assert(!done);
         away::Enter(false, false, t0 + kSecond);
         assert(Within([&] { return done.load(); }));
-        mixer.join();
+        capture.join();
     }
 
     // ---- the leave of a System Link host is the title's End Game ----------------------------
@@ -537,7 +572,8 @@ int main()
     TheEditorIsKeptWithNoEndAndLeftAloneByTheEndMatchButton();
     EndMatchBringsTheBoundNearerAndNeverFurther();
     ALeaveAtTheFirstFrameOfTheLeaveBand();
-    TheMixerIsHeldEvenWithPlayersInTheGame();
+    TheMixerGoesOnWhilePlayersAreKept();
+    TheVoiceCaptureIsHeldEvenWithPlayersInTheGame();
     EachWayOfLeavingTheFrontStartsTheTimeOnce();
     AMenuThatHearsStrangersIsHeldNotKept();
     AReturnTakesBackALeaveTheTitleHasNotRun();
