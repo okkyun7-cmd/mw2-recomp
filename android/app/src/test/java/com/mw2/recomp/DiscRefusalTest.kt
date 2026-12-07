@@ -124,10 +124,162 @@ class DiscRefusalTest {
         channel(image).use { GameBuild.takeAll(it, titles) { title -> File(into, title.executable) } }
         assertEquals(sha256(game), sha256(File(into, "default.xex").readBytes()))
         assertEquals(sha256(multiplayer), sha256(File(into, "default_mp.xex").readBytes()))
-        // Each executable keeps the .sha [GameBuild.take] writes beside it: the
-        // hash it verified and the size then, for [GameBuild.haveExecutables].
+        // Each executable keeps the note [GameBuild.take] writes beside it: the
+        // hash it verified, and the size and the time it was written then,
+        // for [GameBuild.isKept].
         assertEquals(setOf("default.xex", "default.xex.sha", "default_mp.xex", "default_mp.xex.sha"),
             into.list().orEmpty().toSet())
+        val note = File(into, "default.xex.sha").readText().split(" ")
+        assertEquals(listOf(sha256(game), game.size.toString(), File(into, "default.xex").lastModified().toString()), note)
+    }
+
+    // ---- the note beside a kept executable ------------------------------------
+
+    /** One executable taken from a disc into a folder of its own: its title, the file and its note. */
+    private fun takenOne(): Triple<GameBuild.FromDisc, File, ByteArray> {
+        val game = xex(10, 4096)
+        val title = title(game, listOf(10))
+        val into = kept()
+        channel(disc("default.xex" to game)).use { GameBuild.takeAll(it, listOf(title)) { t -> File(into, t.executable) } }
+        return Triple(title, File(into, "default.xex"), game)
+    }
+
+    @Test
+    fun aKeptExecutableIsTakenOnItsNoteWhileItIsAsItWas() {
+        val (title, file, _) = takenOne()
+        assertTrue(GameBuild.isKept(file, title, trustSidecar = true))
+        // Believed: a note that says what the file is, and that is of its size and time, is not checked by
+        // reading the file. A note of a hash the build does not take, on a file the same size and time as it
+        // says, is no note of a supported build.
+        GameBuild.sidecar(file).writeText("${"0".repeat(64)} ${file.length()} ${file.lastModified()}")
+        assertTrue("the file itself is the supported one and is hashed when the note is no good", GameBuild.isKept(file, title, true))
+        assertEquals("and its note is made again", listOf(sha256(file.readBytes()), file.length().toString(), file.lastModified().toString()),
+            GameBuild.sidecar(file).readText().split(" "))
+    }
+
+    @Test
+    fun anExecutableChangedAfterItsNoteWasWrittenIsCaughtWhateverItsSize() {
+        val (title, file, game) = takenOne()
+        val written = file.lastModified()
+        // Another build's bytes, the same size: the note says the file is the supported one.
+        val other = game.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        file.writeBytes(other)
+        file.setLastModified(written + 5000)
+        assertEquals("the same size", game.size.toLong(), file.length())
+        assertFalse("written after its note, it is hashed on the note's trust too", GameBuild.isKept(file, title, trustSidecar = true))
+        assertFalse(GameBuild.isKept(file, title, trustSidecar = false))
+        // A longer or a shorter file is not the noted size.
+        file.writeBytes(game)
+        file.setLastModified(written)
+        assertTrue("put back as it was, it is the supported one", GameBuild.isKept(file, title, true))
+        file.appendBytes(byteArrayOf(0))
+        file.setLastModified(written)
+        assertFalse("a byte longer, the time put back", GameBuild.isKept(file, title, true))
+    }
+
+    @Test
+    fun theBuildReadsTheExecutableWhateverItsNoteSays() {
+        val (title, file, game) = takenOne()
+        val written = file.lastModified()
+        // The one change a note cannot see: the same size, and the time put back by whoever changed it. The
+        // screens that only ask whether the executable is there are not told; the build, which depends on
+        // every byte, reads and hashes it and is.
+        val other = game.copyOf().also { it[it.size - 1] = (it[it.size - 1] + 1).toByte() }
+        file.writeBytes(other)
+        file.setLastModified(written)
+        assertTrue("the note is believed while the file looks as it did", GameBuild.isKept(file, title, trustSidecar = true))
+        assertFalse("verified, it is not the supported build", GameBuild.isKept(file, title, trustSidecar = false))
+    }
+
+    @Test
+    fun anExecutableKeptBeforeNotesWasHashedOnceAndThenHasOne() {
+        val (title, file, game) = takenOne()
+        GameBuild.sidecar(file).delete()
+        assertTrue(GameBuild.isKept(file, title, true))
+        assertEquals(listOf(sha256(game), game.size.toString(), file.lastModified().toString()), GameBuild.sidecar(file).readText().split(" "))
+        // The first form of the note (the hash and the size, no time) is not believed, and is made again.
+        GameBuild.sidecar(file).writeText("${sha256(game)} ${game.size}")
+        assertTrue(GameBuild.isKept(file, title, true))
+        assertEquals(3, GameBuild.sidecar(file).readText().split(" ").size)
+        // A note that is no note.
+        GameBuild.sidecar(file).writeText("not a note")
+        assertTrue(GameBuild.isKept(file, title, true))
+        // No file, no executable.
+        file.delete()
+        assertFalse(GameBuild.isKept(file, title, true))
+    }
+
+    @Test
+    fun aNoteLeftBehindIsReplacedByTheNewOneAndARefusedDiscLeavesWhatWasKept() {
+        val game = xex(10, 4096)
+        val title = title(game, listOf(10))
+        val into = kept()
+        val target = File(into, "default.xex")
+        // A note with no file (File.renameTo replaces on Android, as rename(2) does, and not on the Windows
+        // JDK these tests run on, so the file is not laid down first): it is gone before the new file is
+        // in place and is not what is left beside it.
+        GameBuild.sidecar(target).writeText("${"a".repeat(64)} 1 2")
+        channel(disc("default.xex" to game)).use { GameBuild.takeAll(it, listOf(title)) { t -> File(into, t.executable) } }
+        assertEquals(sha256(game), sha256(target.readBytes()))
+        assertEquals(listOf(sha256(game), game.size.toString(), target.lastModified().toString()), GameBuild.sidecar(target).readText().split(" "))
+        // A refused disc leaves what was kept and its note as they were.
+        val noted = GameBuild.sidecar(target).readText()
+        val refused = refusal(disc("default.xex" to xex(21)), listOf(title), into)
+        assertTrue(refused is DiscRefusal.UnsupportedVersion)
+        assertEquals(sha256(game), sha256(target.readBytes()))
+        assertEquals(noted, GameBuild.sidecar(target).readText())
+        assertEquals(setOf("default.xex", "default.xex.sha"), into.list().orEmpty().toSet())
+    }
+
+    // ---- the executables copied at once ---------------------------------------
+
+    @Test
+    fun executablesTakenAtOnceAreEachWhatTheDiscHas() {
+        // More than the buffer (4 MB) each, and more of them than the pool has threads (4).
+        val files = (1..6).map { number -> "default_$number.xex" to xex(10, 5_000_000 + number * 12_345) }
+        val image = disc(*files.toTypedArray())
+        val titles = files.map { (name, content) -> title(content, listOf(10), name) }
+        val into = kept()
+        channel(image).use { GameBuild.takeAll(it, titles) { t -> File(into, t.executable) } }
+        for ((name, content) in files) {
+            assertEquals(name, sha256(content), sha256(File(into, name).readBytes()))
+            assertTrue(name, GameBuild.isKept(File(into, name), titles.first { it.executable == name }, true))
+        }
+        assertEquals(files.size * 2, into.list().orEmpty().size)
+    }
+
+    @Test
+    fun ofSeveralRefusedExecutablesTheFirstListedIsToldAndNoCopyIsLeftWriting() {
+        val first = xex(21, 3000)
+        val second = xex(22, 3000)
+        val good = xex(10, 9_000_000)
+        val image = disc("default.xex" to first, "default_mp.xex" to second, "default_zm.xex" to good)
+        val titles = listOf(
+            title(xex(10, 3000), listOf(10), "default.xex"),
+            title(xex(10, 3001), listOf(10), "default_mp.xex"),
+            title(good, listOf(10), "default_zm.xex"),
+        )
+        val into = kept()
+        val refused = refusal(image, titles, into)
+        // The first of the list, whichever copy came to its end first.
+        assertTrue(refused is DiscRefusal.UnsupportedVersion)
+        assertEquals("default.xex", (refused as DiscRefusal.UnsupportedVersion).executable)
+        assertEquals(21L, refused.found)
+        // Waited for: every copy has ended and cleared its .part. What passed is kept, with its note.
+        assertEquals(setOf("default_zm.xex", "default_zm.xex.sha"), into.list().orEmpty().toSet())
+        assertEquals(sha256(good), sha256(File(into, "default_zm.xex").readBytes()))
+    }
+
+    @Test
+    fun aFullStorageFailsEveryCopyAndLeavesNothingWhenSeveralAreCopiedAtOnce() {
+        val files = (1..3).map { number -> "default_$number.xex" to xex(10, 4_500_000 + number) }
+        val image = disc(*files.toTypedArray())
+        val titles = files.map { (name, content) -> title(content, listOf(10), name) }
+        val into = kept()
+        val full = refusal(image, titles, into) { throw IOException("write failed: ENOSPC (No space left on device)") }
+        assertTrue(full is DiscRefusal.NoSpace)
+        assertEquals(files.sumOf { it.second.size }.toLong(), (full as DiscRefusal.NoSpace).needed)
+        assertEquals(emptyList<String>(), into.list().orEmpty().toList())
     }
 
     // ---- an image that cannot be read -----------------------------------------
