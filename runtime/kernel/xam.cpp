@@ -583,15 +583,19 @@ namespace
     // sessions change.
     void UpdateHosting()
     {
-        bool hosting = false, any = false;
+        bool hosting = false, any = false, systemLinkOn = false;
         {
             std::lock_guard g(g_sessionLock);
             any = !g_sessions.empty();
             for (const auto& [object, s] : g_sessions)
+            {
                 hosting = hosting || s.systemLink || (s.flags & kHost) != 0;
+                systemLinkOn = systemLinkOn || (s.systemLink && s.on);
+            }
         }
         away::NoteHosting(hosting);
         away::NoteSessions(any);
+        away::NoteSystemLinkMatch(systemLinkOn);
     }
 
     // The system-link game this machine hosts: the newest such session that

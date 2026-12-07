@@ -3540,6 +3540,13 @@
 #define T_Com_PrintError       8227EDC8
 #define T_Com_PrintWarning     8227EEF0
 #define T_Cbuf_AddText         82275470
+// The client's server id, the number every menu response carries to the
+// server (`cmd mr <id> <menu> <response>`, formatted by sub_822E9A90 and
+// sub_822E8318 from the word at 82504780 + 0x415E0; 16 in every run on Windows).
+// away.cpp sends End Game's response with it: a host that is made to leave a
+// System Link match ends it as its pause menu's End Game does (away_policy.h).
+// Not located in title update 6's executable (its package is not here).
+#define T_DATA_ClServerId      0x82545D60u
 #define T_Memcard_InitializeSystem 8233CAF0
 #define T_Image_FlushMove      823DD658
 #define T_CG_ViewFov           8215B9D0
