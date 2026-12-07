@@ -29,12 +29,13 @@
 // yield, VdSwap): with the screen off Black Ops' two workers went round at 100% of a core each in its menu
 // and one of them in a level (AYN Thor, 6 December 2026), the batches waiting for what the held threads
 // would have done. The pop is the one place such a worker can be stopped, and the title holds none of its
-// locks there. In front, and kept for the others (a match with players in it), it goes straight on.
+// locks there. In front it goes straight on; kept for the others (a match with players in it) it sleeps once a lap
+// as the measured class of device does, on every device: nobody sees a frame of a game that is away (busy_waits.h).
 // MW2_TRACE_JQ_HELD says, once a second, what a worker that goes on popping while the game is away pops
 // (the module, the counter it waits for) and how many of the gate's other places were called meanwhile.
 //
-// Off unless the device is of the class it was measured on or MW2_JQ_WAIT_US
-// says so (busy_waits.h).
+// Off unless the device is of the class it was measured on, or the game is away (above), or MW2_JQ_WAIT_US says so
+// (busy_waits.h).
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "away.h"
@@ -80,16 +81,15 @@ namespace
     {
         static const Settings settings = [] {
             Settings made;
-            made.rule.waitNs = uint64_t(waits::JqWaitUs()) * 1000;
             made.rule.laps = uint32_t(std::max<uint64_t>(1, env::Number("MW2_JQ_LAPS", 4)));
             made.rule.gapNs = env::Number("MW2_JQ_GAP_US", 20) * 1000;
             made.trace = env::Flag("MW2_JQ_TRACE");
             made.heldTrace = env::Flag("MW2_TRACE_JQ_HELD");
             if (made.trace) spins::g_report = Report;
-            if (made.rule.waitNs)
+            if (const uint32_t waitUs = waits::JqWaitUs())
                 LOGI("jobs: a worker that pops the batches it has just had %u times in a row, each within %llu us,"
-                     " sleeps %llu us once a lap round them", made.rule.laps,
-                     (unsigned long long)(made.rule.gapNs / 1000), (unsigned long long)(made.rule.waitNs / 1000));
+                     " sleeps %u us once a lap round them", made.rule.laps,
+                     (unsigned long long)(made.rule.gapNs / 1000), waitUs);
             return made;
         }();
         return settings;
@@ -243,16 +243,19 @@ GUEST_HOOK(T_JQ_PopBatch)
     // a worker's own loop: a thread that helps with batches while it waits for some of them is left as it is.
     if (worker.own) kernel::HoldWhileAway();
     const Settings& settings = TheSettings();
-    if ((settings.rule.waitNs == 0 && !settings.trace && !settings.heldTrace) || !worker.own)
+    // Asked at each pop: the sleep is the device's in front and every device's while the game is away (busy_waits.h).
+    jq::Rule rule = settings.rule;
+    rule.waitNs = uint64_t(waits::JqWaitUs()) * 1000;
+    if ((rule.waitNs == 0 && !settings.trace && !settings.heldTrace) || !worker.own)
     {
         GUEST_ORIG(T_JQ_PopBatch)(ctx, base);
         return;
     }
-    if (worker.laps.SleepDue(settings.rule))
+    if (worker.laps.SleepDue(rule))
     {
         spins::Note(spins::kBatchSlept);
         const uint64_t before = Now();
-        std::this_thread::sleep_for(std::chrono::nanoseconds(settings.rule.waitNs));
+        std::this_thread::sleep_for(std::chrono::nanoseconds(rule.waitNs));
         const uint64_t after = Now();
         worker.laps.Slept(after);
         spins::NoteSleep(after - before, [] { return std::string(crash::CurrentThreadName()) + " (its job batches)"; });
@@ -267,7 +270,7 @@ GUEST_HOOK(T_JQ_PopBatch)
     }
     // Nothing popped: the title's own wait follows, and says nothing of the batches.
     if (!took) return;
-    const jq::Laps::Popped popped = worker.laps.Took(settings.rule, BytesOf(batch), Now());
+    const jq::Laps::Popped popped = worker.laps.Took(rule, BytesOf(batch), Now());
     if (popped.again && popped.soon) spins::Note(spins::kBatchWaits);
     if (settings.trace)
         if (Module* const module = ModuleOf(*GuestPtr<be32>(batch + T_JQ_BATCH_MODULE)))

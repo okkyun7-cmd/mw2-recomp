@@ -704,6 +704,8 @@ until its player is back;
 when the others are gone before the time (five seconds without a packet), the
 next wait or frame holds the game as an offline one.
 
+What a kept host costs: a title's own waits are left awake on a device they were not measured on (`runtime/busy_waits.h`), and a kept game is paced to ten frames a second, so a thread that polls for a frame spins for the hundred milliseconds between two. Black Ops spent 397 to 401% of an AYN Thor's cores that way (main thread and server 95% each, two job workers 98% each) against 18 to 30% for the other titles that were looked at; while a game is away every device now takes the title's sleeping waits, which takes the main thread and the server to under 5% (206% in all). The two job workers still go round the render batches (`r_draw_lightmap`, `r_draw_decal`) that answer "not done", 440,000 to 560,000 pops a second each, and the lap rule of `runtime/jq_wait.cpp` does not stop them: open.
+
 ## Xbox LIVE private matches
 
 A service whose `Lobbies()` is true (lan and steam) has the player signed in to

@@ -9,6 +9,10 @@
 // finished put back at the tail (T_JQ_Run in runtime/title.h) -- with a
 // clock of the test's, and beside the rule it replaced, which slept before
 // every pop and kept a batch behind eight others waiting eight sleeps.
+//
+// And in which state the game is in: while it is away (the screen off, kept going for the others, away.h) nobody sees
+// its frames, so every device sleeps in the waits the measured class does, and in front each is as it was (waits::Choose,
+// against Black Ops' constants as title.h has them for a phone, Black Ops III's and Modern Warfare 3's).
 #include "busy_waits.h"
 #include "jq_laps.h"
 
@@ -46,6 +50,54 @@ namespace
         // Black Ops III's, which every phone has had: the same either way.
         Check(waits::Pick(nullptr, false, 100, 100) == 100 && waits::Pick(nullptr, true, 100, 100) == 100,
               "a title's wait that sleeps on every device is not changed by the class");
+    }
+
+    // ---- a game that is away ---------------------------------------------------
+
+    // title.h's constants on a phone: Black Ops' polls, yields and job workers' laps sleep on the measured class and are awake elsewhere
+    // (a Sleep(0) is the yield either way); Black Ops III's polls and yields sleep on every phone and its job workers never; Modern
+    // Warfare 3 has none of them.
+    const waits::Title kBlackOps{ { 100, 2, true, 200 }, { 0, 0, true, 0 } };
+    const waits::Title kBlackOps3{ { 100, 2, false, 0 }, { 100, 2, false, 0 } };
+    const waits::Title kNothing{};
+
+    bool Same(const waits::Set& a, const waits::Set& b)
+    {
+        return a.yieldSleepUs == b.yieldSleepUs && a.pollYield == b.pollYield && a.sleep0 == b.sleep0 && a.jqWaitUs == b.jqWaitUs;
+    }
+
+    void AGameThatIsAwaySleepsOnEveryDevice()
+    {
+        const waits::Asked unset;
+        const waits::Set sleeps{ 100, 2, true, 200 }, awake{ 0, 0, true, 0 };
+        // Black Ops, the four states of (device of the measured class, game away).
+        Check(Same(waits::Choose(unset, kBlackOps, false, false), awake), "in front on another device (an AYN Thor): awake, as it was");
+        Check(Same(waits::Choose(unset, kBlackOps, false, true), sleeps), "away on that device: the measured class's sleeps");
+        Check(Same(waits::Choose(unset, kBlackOps, true, false), sleeps), "in front on the measured class: asleep, as it was");
+        Check(Same(waits::Choose(unset, kBlackOps, true, true), sleeps), "away on the measured class: the same");
+        // A title whose waits are the same either way is not changed by the state.
+        for (const bool small : { false, true })
+        {
+            Check(Same(waits::Choose(unset, kBlackOps3, small, true), waits::Choose(unset, kBlackOps3, small, false)),
+                  "Black Ops III's waits are the same away as in front");
+            Check(Same(waits::Choose(unset, kNothing, small, true), waits::Set{}), "a title with none of them has none away");
+        }
+        // A switch decides on any device and in either state, 0 included: a game that is away is not made to sleep against it.
+        const waits::Asked allOff{ "0", "0", "0", "0" };
+        for (const bool away : { false, true })
+        {
+            const waits::Set off = waits::Choose(allOff, kBlackOps, false, away);
+            Check(off.yieldSleepUs == 0 && off.pollYield == 0 && !off.sleep0 && off.jqWaitUs == 0,
+                  away ? "switches at 0 keep a game that is away awake" : "switches at 0 keep it awake in front");
+            const waits::Asked own{ "50", "1", nullptr, "300" };
+            const waits::Set mine = waits::Choose(own, kBlackOps, false, away);
+            Check(mine.yieldSleepUs == 50 && mine.pollYield == 1 && mine.sleep0 && mine.jqWaitUs == 300,
+                  "a switch's own numbers are the same away and in front; the title's Sleep(0) is left to it when no switch is given");
+        }
+        // Each wait is asked for by itself: one switch does not decide another's.
+        const waits::Asked onlyYield{ "0", nullptr, nullptr, nullptr };
+        const waits::Set mixed = waits::Choose(onlyYield, kBlackOps, false, true);
+        Check(mixed.yieldSleepUs == 0 && mixed.pollYield == 2 && mixed.jqWaitUs == 200, "MW2_YIELD_SLEEP_US=0 leaves the polls and the job workers to the state");
     }
 
     // ---- a job worker going round ---------------------------------------------
@@ -320,6 +372,7 @@ namespace
 int main()
 {
     DefaultsAreTheMeasuredClassAlone();
+    AGameThatIsAwaySleepsOnEveryDevice();
     WorkThatIsDoneNeverSleeps();
     ItSleepsOnceALap();
     ABatchHandedOverWaitsOneSleepAtMost();
