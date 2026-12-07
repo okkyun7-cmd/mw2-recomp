@@ -23,6 +23,10 @@
 // (AYN Thor, 6 December 2026); the campaign's stopped only because its idle
 // wait ended in the hold, which a lap that took more than kEmptyLap, or a
 // queue that still counts an entry, never reaches.
+//
+// The threads that wait for jobs they need done are held too, where they help with jobs (T_Job_Help, at its
+// first line, below): the worker that has a job in hand can be stopped inside it, and the thread that waits for
+// that job has nothing to do but go round.
 #include <ppc_recomp_shared.h>
 #include "title.h"
 #include "env.h"
@@ -111,5 +115,19 @@ GUEST_HOOK(T_Job_WorkerLap)
     }
     // Woken for an entry: more are likely, so the idle time starts again.
     if (g_added.load() != added) lastJob = Clock::now();
+}
+
+// The wait for jobs: held at its first line, as a lap is. The threads that wait for jobs they need go round
+// sub_8242CDC8 (T_Job_Help in runtime/title.h) for ever: look at the predicate, help with what the queues hold,
+// look again, with no wait, sleep or yield between two rounds, so the gate's other places are never reached from
+// it. A game that is held stops its threads at those places wherever they happen to be, and that can be inside a
+// job: a worker that wants a lock another of the title's threads has taken yields for it, and a yield is held.
+// What the waiting thread needs is then not going to be done until the game is back, and it went round at 100% of
+// a core for the whole of the hold (Semper Fi's village, the main thread alone, the screen off, an AYN Thor).
+// Stopped here, it waits where the others are stopped.
+GUEST_HOOK(T_Job_Help)
+{
+    kernel::HoldWhileAway();
+    GUEST_ORIG(T_Job_Help)(ctx, base);
 }
 #endif

@@ -1354,6 +1354,9 @@
 // 17152; the campaign's is 0x84E72880).
 #define T_Job_WorkerLap        82412E58
 #define T_Job_Add              824131C0
+// T_Job_Help is the campaign's sub_8242CCA8 (the wait for jobs, below): sub_82412F28 here, the only function with the same
+// instructions and the same 288 bytes (tools/find_in_title.py's signature, over the two images).
+#define T_Job_Help             82412F28
 #define T_JOB_QUEUES           0x85FEBD00u
 #define T_JOB_QUEUE_COUNT      27u
 #define T_JOB_QUEUE_BYTES      128u
@@ -1414,6 +1417,11 @@
 // queue's +16, which is what a lap reads. The queues are 128 bytes each.
 #define T_Job_WorkerLap        8242CBD8
 #define T_Job_Add              8242CF40
+// T_Job_Help (predicate): the wait a thread makes for jobs it needs done. sub_8242CDC8 (the multiplayer's sub_82413048)
+// calls it for ever, between two looks at the predicate it was given; it clears the workers' event (sub_822410A8), takes
+// what the queues hold the way a lap does and answers whether the predicate is met. No call of that loop waits, sleeps or
+// yields, so the thread is in it for as long as the jobs it waits for are not done.
+#define T_Job_Help             8242CCA8
 #define T_JOB_QUEUES           0x84E72880u
 #define T_JOB_QUEUE_COUNT      27u
 #define T_JOB_QUEUE_BYTES      128u
