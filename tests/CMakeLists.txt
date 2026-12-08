@@ -339,18 +339,26 @@ add_test(NAME param-gen COMMAND param-gen-test)
 # place under a scale and for the scene drawn smaller; a line, a point and a
 # rectangle list. Made where there is a loader to link, under Linux (Mesa's
 # lavapipe is device enough; not tried in a Windows build); skipped where no
-# device is found.
-if(TARGET Vulkan::Vulkan AND NOT WIN32)
-    add_executable(param-gen-draw-test
-        "${CMAKE_CURRENT_SOURCE_DIR}/param_gen_draw_test.cpp"
-        "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
-        "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp"
-        "${MW2_RUNTIME}/gpu/vulkan/pipeline.cpp"
-        "${MW2_RUNTIME}/gpu/vulkan/bc_decoder.cpp")
-    target_compile_definitions(param-gen-draw-test PRIVATE MW2_HAVE_VULKAN=1)
-    target_include_directories(param-gen-draw-test PRIVATE "${MW2_RUNTIME}" "${MW2_RUNTIME}/gpu/vulkan")
-    target_link_libraries(param-gen-draw-test PRIVATE Vulkan::Vulkan)
-    add_test(NAME param-gen-draw COMMAND param-gen-draw-test)
+# device is found. Where there is no loader (tests.yml's runner has Vulkan's
+# headers only, tools/ci_toolchain.sh) it is registered as skipped, so the
+# count tests.yml checks against this file's add_test lines holds and the run
+# says why.
+if(NOT WIN32)
+    if(TARGET Vulkan::Vulkan)
+        add_executable(param-gen-draw-test
+            "${CMAKE_CURRENT_SOURCE_DIR}/param_gen_draw_test.cpp"
+            "${MW2_RUNTIME}/gpu/vulkan/shader_translator.cpp"
+            "${MW2_RUNTIME}/gpu/vulkan/spirv.cpp"
+            "${MW2_RUNTIME}/gpu/vulkan/pipeline.cpp"
+            "${MW2_RUNTIME}/gpu/vulkan/bc_decoder.cpp")
+        target_compile_definitions(param-gen-draw-test PRIVATE MW2_HAVE_VULKAN=1)
+        target_include_directories(param-gen-draw-test PRIVATE "${MW2_RUNTIME}" "${MW2_RUNTIME}/gpu/vulkan")
+        target_link_libraries(param-gen-draw-test PRIVATE Vulkan::Vulkan)
+        set(PARAM_GEN_DRAW param-gen-draw-test)
+    else()
+        set(PARAM_GEN_DRAW sh -c "echo no Vulkan loader to link, skipped && exit 77")
+    endif()
+    add_test(NAME param-gen-draw COMMAND ${PARAM_GEN_DRAW})
     set_tests_properties(param-gen-draw PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endif()
 
