@@ -203,6 +203,8 @@
     <string name="reset_graphics_hint">Mengembalikan semua yang ada di halaman ini seperti saat aplikasi baru dipasang, dan preset ke Otomatis.</string>
     <string name="reset_graphics_done">Pengaturan ini kembali otomatis.</string>
     <string name="msaa">Tepi halus (multisampling)</string>
+    <string name="uclamp">Batas frekuensi scheduler (uClamp)</string>
+    <string name="uclamp_hint">Menjaga frekuensi CPU thread game tetap tinggi, bukan membiarkan scheduler menurunkannya saat mengharapkan kondisi idle. Membantu menjaga 30 atau 60 fps tetap stabil. Nonaktif bawaan; pada perangkat dengan kernel yang tidak memilikinya, runtime mengabaikan ini dan game berjalan normal.</string>
     <string name="detail">Detail jarak jauh: %1$s</string>
     <string-array name="detail_biases">
         <item>Seperti di konsol</item>
@@ -825,4 +827,13 @@
     <string name="device_lost_message_own">Game ditutup karena driver grafis kehilangan chip grafis: driver mereset chip itu saat game sedang menggambar, dan tidak ada perintah yang dikirim setelahnya yang bisa selesai.\n\nDriver yang dipakai adalah driver bawaan ponsel.</string>
     <string name="driver_status_lost">Kehilangan chip grafis di dalam game di ponsel ini</string>
     <string name="driver_status_lost_times">Kehilangan chip grafis di dalam game di ponsel ini (×%1$d)</string>
+    <string name="game_bo3">Black Ops III</string>
+    <string name="setup_update_heading">Tambahkan title update Anda</string>
+    <string name="setup_update_name">Title update 5</string>
+    <string name="setup_update_files">Pilih file</string>
+    <string name="setup_update_folder">PILIH FOLDER 4156091D</string>
+    <string name="setup_update_copying">Menyalin file Anda: %1$d%%</string>
+    <string name="setup_update_missing">Masih dibutuhkan: %1$s.</string>
+    <string name="status_setup_update">Disk Anda sudah disiapkan. Selanjutnya: tambahkan title update dan Compatibility Pack Anda.</string>
+    <string name="setup_update_sentence">Disk saja tidak punya peta: game ini juga butuh title update 5 dan Compatibility Pack 1 dan 2 dari Xbox 360 milik Anda sendiri, yang gratis.\n\nTitle update 5 ada di hard drive konsol di Content\\0000000000000000\\4156091D\\000B0000: sambungkan drive ke PC, buka dengan alat FATX (FATXplorer, Xplorer360) dan salin folder 4156091D ke perangkat ini.\n\nCompatibility Pack 1 dan 2 ada di folder yang sama, di 4156091D\\00000002 di samping pack peta Anda (konsol mengunduhnya bersama pembaruan; Pengaturan, Penyimpanan di konsol juga bisa menyalinnya ke drive USB).\n\nLalu pilih folder 4156091D di sini. File hanya dibaca.</string>
 </resources>

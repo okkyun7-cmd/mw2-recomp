@@ -354,16 +354,20 @@ uint32_t kernel::Wait(Dispatcher* const* objects, uint32_t count, bool all,
     held.unlock();
     // A poll -- no time to wait -- that finds nothing gives the processor to
     // a thread ready for it (T_POLL_YIELD, or T_SMALL_POLL_YIELD on the class
-    // of device a title's polls were measured on, busy_waits.h;
-    // MW2_POLL_YIELD=0 or 1 says otherwise, 2 sleeps as a spinning yield
-    // does): the host's own wait returns at once where the console's took a
-    // system call, and a title that polls in a loop holds a core.
-    static const uint64_t pollYield = waits::PollYield();
-    if (result == X_STATUS_TIMEOUT && poll) spins::Note(spins::kPollMiss);
-    if (pollYield && result == X_STATUS_TIMEOUT && poll)
+    // of device a title's polls were measured on and on every device while
+    // the game is away, busy_waits.h; MW2_POLL_YIELD=0 or 1 says otherwise, 2
+    // sleeps as a spinning yield does): the host's own wait returns at once
+    // where the console's took a system call, and a title that polls in a
+    // loop holds a core. Asked at each miss: what it is depends on whether
+    // the game is away now.
+    if (result == X_STATUS_TIMEOUT && poll)
     {
-        if (pollYield == 2) Yield();
-        else std::this_thread::yield();
+        spins::Note(spins::kPollMiss);
+        if (const uint32_t pollYield = waits::PollYield())
+        {
+            if (pollYield == 2) Yield();
+            else std::this_thread::yield();
+        }
     }
     return result;
 }
@@ -373,7 +377,7 @@ void kernel::HoldWhileAway() { away::WaitWhilePaused(); }
 // The processor to whoever is ready for it. A thread that yields again
 // within 50 microseconds of its last yield is spinning, and sleeps instead
 // (T_YIELD_SLEEP_US, or T_SMALL_YIELD_SLEEP_US on the class of device a
-// title's yields were measured on, busy_waits.h; MW2_YIELD_SLEEP_US says
+// title's yields were measured on and on every device while the game is away, busy_waits.h; MW2_YIELD_SLEEP_US says
 // otherwise, 0 never): the host's sched_yield returns at once where no
 // other thread waits on that core, so a spin holds the core the console's
 // hardware thread would have shared. Black Ops III's job workers spin so
@@ -386,7 +390,7 @@ void kernel::HoldWhileAway() { away::WaitWhilePaused(); }
 // how long the sleeps were by the clock, thread by thread (spin_counts.h).
 void kernel::Yield()
 {
-    static const uint32_t sleepUs = waits::YieldSleepUs();
+    const uint32_t sleepUs = waits::YieldSleepUs();
     if (!sleepUs) { std::this_thread::yield(); return; }
     thread_local Clock::time_point last{};
     const Clock::time_point asked = Clock::now();

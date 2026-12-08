@@ -670,8 +670,12 @@ Whether this copy hosts is the kernel's say too (a System Link session or a
 Live party or lobby it made), and says only what the app writes in the
 notification (host or player).
 Kept running, the game's frames come ten a second (`away::PaceWhileAway`), not
-drawn; its mixer and voice capture are held and the sound stream paused, as
-nobody hears them. The time is `MW2_AWAY_KEEP` seconds (600) from when the
+drawn; its voice capture is held and the sound stream paused, as nobody hears
+them, but its mixer goes on at its own pace and its frames are dropped (the
+title's sound engine gives a sound's state back only by being mixed: Black Ops'
+pool of 222 voice states ran dry 13 s into a kept match when the mixer stood
+still, `Com_Error` "ran out of voice states"; `MW2_TRACE_VOICES=1` says the
+count once a second). The time is `MW2_AWAY_KEEP` seconds (600) from when the
 screen was lost, whatever the mode (`runtime/away_policy.h`):
 
 | Away, and | Before the time | At the time | After it |
@@ -682,14 +686,25 @@ screen was lost, whatever the mode (`runtime/away_policy.h`):
 
 What the others see: a host that is kept answers at ten frames a second, as a
 slow host would, and a player who sends no input may be dropped by the title's
-own idle kick first (Black Ops III at about 60 s). At the time, a System Link
-host's `disconnect` ends the match for everyone as its Leave game does, and a
-client's is an ordinary leave; a Live party or private match's host is gone to
-the others, who time it out as the title does for any host that vanishes (the
-pause menu's End Game migration is the title's own and cannot be started from
-the runtime). A copy held after that hears nothing until its player is back;
+own idle kick first (Black Ops III at about 60 s). At the time, a client's
+`disconnect` is an ordinary leave. A System Link host of Modern Warfare 2's
+match sends the title's own End Game (`cmd mr <server id> -1 endround`, the
+menu response of its pause menu's End Game: `runtime/away.cpp`,
+`away_policy.h`'s `LeavingAs`): the match ends for everybody, the others read
+the match summary, and the title disconnects by itself about ten seconds later;
+the Leave lasts up to 30 s for that and is over when nobody is heard any more.
+A raw `disconnect` of that host was the host vanishing: the title's players
+choose a new host among themselves and Modern Warfare 2's System Link has no
+playlist to choose the next map from, so they read the error "Playlist has no
+entries". Every other title's System Link host still sends `disconnect`
+(Modern Warfare 3's players read "Host has left the game"), and so does a Live
+party or private match's host, whom the others time out or migrate from as the
+title does for any host that vanishes. A copy held after that hears nothing
+until its player is back;
 when the others are gone before the time (five seconds without a packet), the
 next wait or frame holds the game as an offline one.
+
+What a kept host costs: a title's own waits are left awake on a device they were not measured on (`runtime/busy_waits.h`), and a kept game is paced to ten frames a second, so a thread that polls for a frame spins for the hundred milliseconds between two. Black Ops spent 397 to 401% of an AYN Thor's cores that way (main thread and server 95% each, two job workers 98% each) against 18 to 30% for the other titles that were looked at; while a game is away every device now takes the title's sleeping waits, which takes the main thread and the server to under 5% (206% in all). The two job workers still go round the render batches (`r_draw_lightmap`, `r_draw_decal`) that answer "not done", 440,000 to 560,000 pops a second each, and the lap rule of `runtime/jq_wait.cpp` does not stop them: open.
 
 ## Xbox LIVE private matches
 

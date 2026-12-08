@@ -56,12 +56,30 @@ object FrameRates {
      * (MW2_FPS_STEPS): the cap it starts at, and under it every rate the
      * screen has a mode for and the half of each, down to 30. Each is one
      * the screen shows evenly.
+     *
+     * [adreno6xxGen1]: an Adreno 6xx of the 615-619 class -- the Snapdragon
+     * 670/710/712/720G/730/732G chips of 2018-21, whose graphics chip has about
+     * a quarter of a Snapdragon 865's. Their run starts at 60 and may go to 30
+     * (`MW2_FPS_STEPS=60,30`), not at the screen's fastest: the ~10 seconds
+     * before the governor gives a rate up would be spent at one the chip cannot
+     * keep (docs/drafts/older-hardware.md, "What frame rate to promise": 60 to
+     * 80 ms a frame in the heaviest views at 120, scaled from the 865's, "rough
+     * figures, not measurements"). Light levels and menus still reach 60.
      */
-    fun steps(modes: List<Float>): List<Int> {
-        val top = fastest(modes)
+    fun steps(modes: List<Float>, adreno6xxGen1: Boolean = false): List<Int> {
+        val top = if (adreno6xxGen1) minOf(fastest(modes), 60) else fastest(modes)
         val rates = modes.map { it.roundToInt() }
         return (rates + rates.map { it / 2 } + top).filter { it in LIMITS.first()..top }.distinct().sortedDescending()
     }
+
+    /**
+     * The rate a run that follows the device starts at: the first of [steps],
+     * which is also what MW2_FPS_LIMIT must say (runtime/adaptive.cpp starts
+     * the governor at the first of MW2_FPS_STEPS but leaves the limiter at
+     * MW2_FPS_LIMIT until the governor changes it). The screen's [fastest]
+     * on every chip but an Adreno 6xx gen1, whose is 60.
+     */
+    fun start(modes: List<Float>, adreno6xxGen1: Boolean = false): Int = steps(modes, adreno6xxGen1).first()
 
     /**
      * The rate of the mode the display is asked for to show `target` frames a
@@ -90,5 +108,44 @@ object FrameRates {
     val smallChip: Boolean by lazy {
         val text = runCatching { File("/sys/class/misc/mali0/device/gpuinfo").readText() }.getOrNull()
         maliCores(text) in 1..2
+    }
+
+    /**
+     * The chip number the kernel's kgsl driver names in
+     * `/sys/class/kgsl/kgsl-3d0/gpu_model` ("Adreno650v3", "Adreno 618",
+     * "Adreno619L"), 0 where it names none: the word, then the first run of
+     * digits, whichever way the device spaces the two; the rule of
+     * runtime/adreno_class.h (adreno::Number), which tests/adreno_class_test.cpp
+     * and FrameRatesTest check over the same names.
+     */
+    fun adreno6xxNumber(gpuModel: String?): Int {
+        val line = gpuModel?.lineSequence()?.firstOrNull() ?: return 0
+        if (!line.startsWith("Adreno", ignoreCase = true)) return 0
+        return line.substring("Adreno".length).trimStart(' ').takeWhile { it in '0'..'9' }.toIntOrNull() ?: 0
+    }
+
+    /**
+     * An Adreno 6xx of the 615-619 class, by the model the kernel's kgsl
+     * names: Mesa's "a6xx gen1" (Adreno 615/616/618/619). The 610 and 612 of
+     * the "gen1 low" group below it, and the 620, 630, 640, 642L, 643, 644 and
+     * 650 above it, are not in it. A phone in this class keeps only about a
+     * quarter of a Snapdragon 865's graphics chip, and its adaptive run starts
+     * at 60 rather than the screen's fastest ([steps]).
+     */
+    fun adreno6xxGen1(gpuModel: String?): Boolean = adreno6xxNumber(gpuModel) in 615..619
+
+    /**
+     * Whether a run asks the runtime for the scheduler's utilization clamp
+     * (MW2_UCLAMP): the player's switch, and only on an Adreno 6xx gen1. The
+     * switch is shown on that class alone, so a setting that outlived the
+     * phone it was made on (a restored backup) is on where nothing shows it
+     * and nothing can turn it off: it is not given to the run there.
+     */
+    fun uclampWanted(switchOn: Boolean, adreno6xxGen1: Boolean): Boolean = switchOn && adreno6xxGen1
+
+    /** [adreno6xxGen1] asked of the kernel's own node, as the run reads it. */
+    val adreno6xxGen1Chip: Boolean by lazy {
+        val text = runCatching { File("/sys/class/kgsl/kgsl-3d0/gpu_model").readText() }.getOrNull()
+        adreno6xxGen1(text)
     }
 }

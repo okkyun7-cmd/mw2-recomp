@@ -48,6 +48,12 @@ namespace away
         inline std::atomic<bool> leaveIssued{ false };
         // How long the others are kept (Configure; MW2_AWAY_KEEP).
         inline std::atomic<double> keepSeconds{ kKeepSeconds };
+        // How long the title has to leave once the time is over: kLeaveSeconds,
+        // or longer for a leave that is an End Game (LeaveTakes); Enter puts it
+        // back when the spell is over.
+        inline std::atomic<double> leaveSeconds{ kLeaveSeconds };
+        // The kernel's say that this copy hosts a System Link match that is on (NoteSystemLinkMatch).
+        inline std::atomic<bool> systemLinkMatch{ false };
         // What leaving the match is, which the runtime sets (away.cpp).
         inline std::atomic<void (*)()> leaveAction{ nullptr };
         // The kernel's say that this copy is in a session at all, made or joined (NoteSessions).
@@ -109,6 +115,18 @@ namespace away
     // Hosting is a session too, whatever order the kernel tells them in.
     inline bool HasSession() { return detail::inSession.load(std::memory_order_relaxed) || Hosting(); }
 
+    // The kernel's say whether this copy hosts a System Link match that is on:
+    // the session the game made when its server spawned a map, until the
+    // server shut down (kernel/xam.cpp). A lobby is not one, and neither is a
+    // Live party's or private match's session.
+    inline void NoteSystemLinkMatch(bool on) { detail::systemLinkMatch.store(on, std::memory_order_relaxed); }
+    inline bool SystemLinkMatch() { return detail::systemLinkMatch.load(std::memory_order_relaxed); }
+
+    // The leave the title is told takes this long, at most, to be done: the
+    // Leave stays this long from the time being over (a leave that is an End
+    // Game, away_policy.h's LeavingAs). Enter puts it back when the spell is over.
+    inline void LeaveTakes(double seconds) { detail::leaveSeconds.store(seconds, std::memory_order_relaxed); }
+
     // Other players are in this game with the player: a game held while they
     // play is a host gone or a player timed out, and their match ends with
     // it. Five seconds is many of a match's or a lobby's packets.
@@ -125,7 +143,8 @@ namespace away
         in.mode = ModeOf(Hosting(), HasSession());
         if (in.hidden)
             in.hiddenFor = double(nowNs - detail::hiddenSinceNs.load(std::memory_order_relaxed)) / 1e9;
-        return Decide(in, Limits{ detail::keepSeconds.load(std::memory_order_relaxed), kLeaveSeconds });
+        return Decide(in, Limits{ detail::keepSeconds.load(std::memory_order_relaxed),
+                                  detail::leaveSeconds.load(std::memory_order_relaxed) });
     }
     inline Action Current() { return Resolve(detail::SteadyNs()); }
 
@@ -199,6 +218,17 @@ namespace away
         return detail::gate.Wait();
     }
 
+    // The sound mixer's wait: it stops with the title and goes on with it. A
+    // game kept for the others (Keep, Leave) goes on, so its mixer does: the
+    // title's sound engine gives a sound's voice state back only by being
+    // mixed (Black Ops: the mixing thread mixes six blocks ahead, then waits for
+    // the callback to take one, and retires finished sounds between blocks), and
+    // a mixer held while the title started sounds ran the pool of 222 dry 13 s
+    // into a kept match (Com_Error "ran out of voice states"). Nobody hears
+    // those frames: the sink drops them (apu/audio.cpp). The voice capture is
+    // another matter (kernel/voice.cpp): it asks for evenOnline.
+    inline bool MixerWaitWhilePaused() { return WaitWhilePaused(); }
+
     // Away and not held (Keep, Leave): a game kept running for the others has
     // nobody to draw for, and ten frames a second keep its simulation and its
     // packets going with a fraction of the work of play. The first frame of
@@ -241,6 +271,7 @@ namespace away
             // he came back to. It goes with the spell it was meant for.
             if (detail::leaveIssued.exchange(false, std::memory_order_relaxed))
                 if (auto* cancel = detail::cancelAction.load(std::memory_order_relaxed)) cancel();
+            detail::leaveSeconds.store(kLeaveSeconds, std::memory_order_relaxed);
         }
         if (paused) detail::gate.Close();
         else detail::gate.Open();

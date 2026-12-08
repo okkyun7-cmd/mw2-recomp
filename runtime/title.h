@@ -1354,6 +1354,9 @@
 // 17152; the campaign's is 0x84E72880).
 #define T_Job_WorkerLap        82412E58
 #define T_Job_Add              824131C0
+// T_Job_Help is the campaign's sub_8242CCA8 (the wait for jobs, below): sub_82412F28 here, the only function with the same
+// instructions and the same 288 bytes (tools/find_in_title.py's signature, over the two images).
+#define T_Job_Help             82412F28
 #define T_JOB_QUEUES           0x85FEBD00u
 #define T_JOB_QUEUE_COUNT      27u
 #define T_JOB_QUEUE_BYTES      128u
@@ -1414,6 +1417,11 @@
 // queue's +16, which is what a lap reads. The queues are 128 bytes each.
 #define T_Job_WorkerLap        8242CBD8
 #define T_Job_Add              8242CF40
+// T_Job_Help (predicate): the wait a thread makes for jobs it needs done. sub_8242CDC8 (the multiplayer's sub_82413048)
+// calls it for ever, between two looks at the predicate it was given; it clears the workers' event (sub_822410A8), takes
+// what the queues hold the way a lap does and answers whether the predicate is met. No call of that loop waits, sleeps or
+// yields, so the thread is in it for as long as the jobs it waits for are not done.
+#define T_Job_Help             8242CCA8
 #define T_JOB_QUEUES           0x84E72880u
 #define T_JOB_QUEUE_COUNT      27u
 #define T_JOB_QUEUE_BYTES      128u
@@ -1549,6 +1557,12 @@
 #define T_JQ_BATCH_MODULE      0x0Cu
 #define T_JQ_BATCH_COUNTER     0x14u
 #define T_JQ_BATCH_VALUE       0x18u
+
+// The sound engine's pool of voice states (sub_824A9A38 takes one, a 180-byte
+// entry of 222, or says "ran out of voice states" through T_Com_Error): the
+// guest address of the count in use.
+#define T_VOICE_STATES_IN_USE  0x827A6230u
+#define T_VOICE_STATES         222
 
 // the D3D9 library (XDK 11626, the link-time-optimised build). The one caller
 // of VdSwap.
@@ -1713,6 +1727,11 @@
 #define T_JQ_BATCH_MODULE      0x0Cu
 #define T_JQ_BATCH_COUNTER     0x14u
 #define T_JQ_BATCH_VALUE       0x18u
+
+// The sound engine's pool of voice states (sub_82464810 here): the guest
+// address of the count in use.
+#define T_VOICE_STATES_IN_USE  0x82733930u
+#define T_VOICE_STATES         222
 
 // the D3D9 library (XDK 11626), not the link-time-optimised build in this
 // executable. The one caller of VdSwap.
@@ -3540,6 +3559,13 @@
 #define T_Com_PrintError       8227EDC8
 #define T_Com_PrintWarning     8227EEF0
 #define T_Cbuf_AddText         82275470
+// The client's server id, the number every menu response carries to the
+// server (`cmd mr <id> <menu> <response>`, formatted by sub_822E9A90 and
+// sub_822E8318 from the word at 82504780 + 0x415E0; 16 in every run on Windows).
+// away.cpp sends End Game's response with it: a host that is made to leave a
+// System Link match ends it as its pause menu's End Game does (away_policy.h).
+// Not located in title update 6's executable (its package is not here).
+#define T_DATA_ClServerId      0x82545D60u
 #define T_Memcard_InitializeSystem 8233CAF0
 #define T_Image_FlushMove      823DD658
 #define T_CG_ViewFov           8215B9D0

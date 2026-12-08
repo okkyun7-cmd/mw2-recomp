@@ -87,6 +87,19 @@ namespace scene_share
         uint32_t top = 0, levels = kUsualLevels;
     };
 
+    // The smallest share a run's scene steps down to where MW2_SCENE_FLOOR
+    // does not say: 58% on every chip, 42% on a Mali under the console's frame
+    // (a small chip's frame, render::kSmallFrame, is smaller to begin with),
+    // and 50% on an Adreno 6xx gen1 (adreno_class.h), a quarter of a Snapdragon
+    // 865's graphics chip. Under the usual shares only the 58% is the floor the
+    // run's rate is held from (adaptive.cpp); what is below it is for a chip that
+    // is still half a frame and more behind (SceneFrame).
+    inline uint64_t DefaultFloor(bool adrenoGen1, bool arm, bool smallFrame)
+    {
+        if (adrenoGen1) return 50;
+        return arm && !smallFrame ? 42 : 58;
+    }
+
     // `floor`: the smallest share the scene steps down to (MW2_SCENE_FLOOR,
     // or what the chip gives it); `ceiling`: the most it is drawn at, 0 for
     // none (MW2_SCENE_CEILING). A ceiling below the floor takes the floor
