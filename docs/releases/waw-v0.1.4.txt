@@ -1,0 +1,20 @@
+Call of Duty: World at War for Android v0.1.4
+
+Nothing is rebuilt: update the app and play. Your game code, saves and settings are kept.
+
+New
+- Screen off: the game pauses without keeping a core busy and comes back at full speed; a match with others goes on unseen, then is left after 10 minutes.
+- Smoke, haze and light shafts no longer blink or vanish for a frame, nor show through walls.
+- Mali: grass, bushes and fences no longer flash black; Resolution scale sizes the 3D picture.
+- Android 10 with an Adreno 6xx: no blank screen from the bundled driver. A driver that loses the chip is named when the game closes.
+- Touch controls keep A, B, X, Y's letters and the D-pad arrows at low opacity. Gyro left-right switch.
+- Adreno 615 to 619: starts at 60 FPS, a uClamp switch (thanks, cykside).
+
+Known issues
+- No level has been played to its end by a person; most were never opened. No map packs or title update.
+- On a Mali-G57 it runs at 15 to 19 FPS; the first minutes stutter while shaders compile.
+- The smoke fixes were measured on a PC and in replays on an AYN Thor.
+- Not yet tried: Adreno 8xx, Adreno 615 to 619, Android 10 with an Adreno 6xx.
+- No network at the start: Xbox LIVE needs a restart once it is back.
+
+Official downloads are only on GitHub Releases. Never share the game code you build: it contains the game. Unofficial fan project, not affiliated with Activision, Treyarch or Microsoft.

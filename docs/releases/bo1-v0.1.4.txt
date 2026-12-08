@@ -1,0 +1,19 @@
+Call of Duty: Black Ops for Android v0.1.4
+
+Nothing is rebuilt: update the app and play. Your game code, saves and settings are kept.
+
+New
+- Screen off: the game pauses, nearly idle, and returns at full speed; a match with others goes on unseen (no "ran out of voice states" crash; a host uses half the processor), then is left after 10 minutes.
+- Smoke and haze no longer vanish or show through walls; lamps glow, Nuketown has its rainbow.
+- Mali: grass, bushes and fences no longer flash black; Resolution scale sizes the 3D picture. Small Malis: first visits stall far less; waiting threads free the cores.
+- Android 10 with an Adreno 6xx: no blank screen from the bundled driver. A driver that loses the chip is named when the game closes.
+- Touch controls keep A, B, X, Y's letters and the D-pad arrows at low opacity. Gyro left-right switch.
+
+Known issues
+- Zombies from the app's entry start with the opening movie; Start on a controller skips it.
+- On a Mali-G57 it runs at 10 to 16 FPS. A kept host still keeps two cores busy.
+- No title update, no map packs. The smoke fixes were measured on a PC.
+- Not yet tried: Adreno 8xx, Adreno 615 to 619, Android 10 with an Adreno 6xx.
+- No network at the start: Xbox LIVE needs a restart once it is back.
+
+Official downloads are only on GitHub Releases. Never share the game code you build: it contains the game. Unofficial fan project, not affiliated with Activision, Treyarch or Microsoft.

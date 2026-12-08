@@ -1,0 +1,20 @@
+Modern Warfare 3 for Android v0.1.21
+
+Nothing is rebuilt: update the app and play. Your game code, saves and settings are kept.
+
+New
+- Screen off: the game pauses, nearly idle, and returns at full speed; a match with others goes on unseen, then is left after 10 minutes.
+- Mali: grass, bushes and fences no longer flash black; Resolution scale sizes the 3D picture. On small Malis Dome's first visit no longer stalls for seconds.
+- Android 10 with an Adreno 6xx: no blank screen from the bundled driver. A driver that loses the chip is named when the game closes.
+- Touch controls keep A, B, X, Y's letters and the D-pad arrows at low opacity. Gyro left-right switch.
+- Adreno 615 to 619: starts at 60 FPS, a uClamp switch (thanks, cykside).
+
+Known issues
+- Not yet tried: Adreno 8xx, Adreno 615 to 619, Android 10 with an Adreno 6xx.
+- The Mali fixes were tried on one Mali-G57 phone, none on a MediaTek.
+- No network at the start: Xbox LIVE needs a restart once it is back.
+- Snapdragon 8 Gen 2: a garbled picture was reported; not reproduced.
+- Map packs are experimental; on Parish, buildings can be missing just after a respawn.
+- Internet multiplayer needs a relay server; see the README.
+
+Official downloads are only on GitHub Releases. Never share the game code you build: it contains the game. Unofficial fan project, not affiliated with Activision or Microsoft.

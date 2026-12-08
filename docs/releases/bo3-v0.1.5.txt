@@ -1,0 +1,19 @@
+Call of Duty: Black Ops III for Android v0.1.5
+
+Nothing is rebuilt: update the app and play. Your game code, saves and settings are kept.
+
+New
+- Screen off: the game pauses, nearly idle, and returns at full speed; a match with others goes on unseen, then is left after 10 minutes.
+- From cykside's fork, thanks: Adreno 615 to 619 phones start at 60 FPS, with a uClamp switch; setup hashes while copying; Indonesian strings.
+- Smoke and dust no longer vanish for a frame or show through walls, and the backs of leaves are lit right (measured on a PC).
+- Mali: grass, bushes and fences no longer flash black; Resolution scale sizes the 3D picture.
+- Android 10 with an Adreno 6xx: no blank screen from the bundled driver. A driver that loses the chip is named when the game closes.
+- Touch controls keep A, B, X, Y's letters and the D-pad arrows at low opacity. Gyro left-right switch.
+
+Known issues
+- Full speed only on the AYN Thor (111 to 118 FPS) and Retroid Flip 2; a Mali-G57 runs 11 to 16 FPS.
+- The zombies were played only to round 1 or 2, by a script.
+- Not yet tried: Adreno 8xx, Adreno 615 to 619, Android 10 with an Adreno 6xx.
+- No network at the start: Xbox LIVE needs a restart once it is back.
+
+Official downloads are only on GitHub Releases. Never share the game code you build: it contains the game. Unofficial fan project, not affiliated with Activision, Treyarch or Microsoft.
