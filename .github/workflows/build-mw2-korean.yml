@@ -63,7 +63,7 @@ jobs:
         working-directory: android
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew --no-daemon :app:assembleMw2Tu0Release
+          ./gradlew --no-daemon :app:assembleMw2Tu0Release || (sleep 20 && ./gradlew --no-daemon :app:assembleMw2Tu0Release)
           cp app/build/outputs/apk/mw2Tu0/release/*.apk "${RUNNER_TEMP}/mw2-recomp-korean.apk"
 
       - name: Upload APK artifact
