@@ -3815,6 +3815,16 @@
 #define T_UI_PROFILE_FIRST_IS_ZERO 1
 #define T_UI_PROFILE_RESULT     r5
 
+// Korean localization runtime hooks (mw2_korean.cpp).
+#define T_MW2_KOREAN                        1
+#define T_MW2_DB_FindXAssetHeader           82177148
+#define T_SEH_StringEd_GetString_A          822B6F20
+#define T_SEH_StringEd_GetString_B          822B6F68
+#define T_SEH_DecodeLetter                  822B7BB8
+#define T_R_AddCmdDrawText                  82133600
+#define T_R_TextWidth                       8238B5A8
+#define T_StringTable_GetColumnValueForRow  822DDE80
+
 #endif
 
 // The device offsets of MW2's D3D9 (docs/d3d9-seam.md); MW3's block above has its own.
